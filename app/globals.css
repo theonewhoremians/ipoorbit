@@ -34,3 +34,5 @@
 .gmp-metric strong{color:var(--accent)}.card-metrics>div:nth-child(even){text-align:right}.detail-stats{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.card-metrics strong{overflow-wrap:anywhere}
 .card-metrics>.share-issue{grid-column:1/-1;text-align:left!important}
 .detail-stats>div:nth-child(5){grid-column:1/-1;text-align:left!important}
+
+.content-grid.no-latest{grid-template-columns:1fr}
