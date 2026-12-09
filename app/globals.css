@@ -46,4 +46,5 @@
 .gmp-metric strong{color:var(--accent)}
 .detail-stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .detail-stats>div{min-width:0;min-height:70px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:left;background:#19191b;border:1px solid #303034;border-radius:7px}
-.detail-stats>div:nth-child(5){grid-column:1/-1;text-align:left}
+.detail-stats>div:nth-child(5){grid-column:1/-1;text-align:left}.card-bottom .card-source{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:#a6a2a0;font-size:11px}
+.card-bottom .card-source:hover{color:var(--accent)}
