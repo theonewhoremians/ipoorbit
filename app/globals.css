@@ -36,3 +36,14 @@
 .detail-stats>div:nth-child(5){grid-column:1/-1;text-align:left!important}
 
 .content-grid.no-latest{grid-template-columns:1fr}
+
+/* Give each IPO figure a clear, aligned surface. */
+.card-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.card-metrics>div{min-width:0;min-height:68px;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:left!important;background:#19191b;border:1px solid #303034;border-radius:7px}
+.card-metrics>div span,.detail-stats>div span{line-height:1.35}
+.card-metrics>div strong,.detail-stats>div strong{line-height:1.35;overflow-wrap:anywhere}
+.card-metrics>.share-issue{grid-column:1/-1;background:#211c18;border-color:#43372e}
+.gmp-metric strong{color:var(--accent)}
+.detail-stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.detail-stats>div{min-width:0;min-height:70px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:left;background:#19191b;border:1px solid #303034;border-radius:7px}
+.detail-stats>div:nth-child(5){grid-column:1/-1;text-align:left}
