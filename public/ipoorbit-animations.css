@@ -1,0 +1,125 @@
+@keyframes hero-arrive {
+  from { opacity: 0; transform: translateY(14px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes orbital-drift {
+  50% { translate: 0 -6px; }
+}
+
+@keyframes coordinate-glow {
+  50% { opacity: .68; }
+}
+
+@keyframes bookmark-pop {
+  45% { transform: scale(1.28) rotate(-9deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+.hero {
+  animation: hero-arrive .72s cubic-bezier(.2,.7,.2,1) both;
+}
+
+.hero-copy > * {
+  animation: rise-in .55s cubic-bezier(.2,.7,.2,1) both;
+}
+
+.hero-copy > :nth-child(2) { animation-delay: .08s; }
+.hero-copy > :nth-child(3) { animation-delay: .16s; }
+
+.stats-bar .stat {
+  animation: rise-in .55s cubic-bezier(.2,.7,.2,1) both;
+}
+
+.stats-bar .stat:nth-child(2) { animation-delay: .07s; }
+.stats-bar .stat:nth-child(3) { animation-delay: .14s; }
+.stats-bar .stat:nth-child(4) { animation-delay: .21s; }
+
+.label-one {
+  animation: orbital-drift 5s ease-in-out infinite;
+}
+
+.label-two {
+  animation: coordinate-glow 6s ease-in-out infinite;
+}
+
+.motion-paused .orbital-label {
+  animation-play-state: paused;
+}
+
+.ipo-card {
+  transition: border-color .25s, box-shadow .25s, transform .25s cubic-bezier(.2,.7,.2,1);
+}
+
+.ipo-card:hover {
+  transform: translateY(-3px);
+}
+
+.company-mark {
+  transition: transform .3s cubic-bezier(.2,.7,.2,1), box-shadow .3s;
+}
+
+.ipo-card:hover .company-mark {
+  transform: rotate(-4deg) scale(1.04);
+  box-shadow: 0 5px 18px #efac8322;
+}
+
+.save-button.saved svg {
+  animation: bookmark-pop .32s ease-out;
+}
+
+.news-item {
+  transition: padding-left .22s ease, border-color .22s ease;
+}
+
+.news-item:hover {
+  padding-left: 5px;
+}
+
+.calendar-cell button {
+  transition: transform .18s ease, filter .18s ease;
+}
+
+.calendar-cell button:hover {
+  transform: translateX(2px);
+  filter: brightness(1.2);
+}
+
+.primary svg,
+.card-bottom > button svg {
+  transition: transform .2s ease;
+}
+
+.primary:hover svg,
+.card-bottom > button:hover svg {
+  transform: translateX(3px);
+}
+
+button:active {
+  transform: scale(.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .hero,
+  .hero-copy > *,
+  .stats-bar .stat,
+  .orbital-label,
+  .save-button.saved svg {
+    animation: none !important;
+  }
+
+  .ipo-card,
+  .company-mark,
+  .news-item,
+  .calendar-cell button,
+  .primary svg,
+  .card-bottom > button svg {
+    transition: none !important;
+  }
+}
