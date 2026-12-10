@@ -42,12 +42,14 @@ export function parseIPOOfferDetails(html:string):Partial<IPO>{
  };
  let size:number|null=null,freshIssue:number|null=null,ofsIssue:number|null=null,freshShares:number|null=null,ofsShares:number|null=null;
  let sizeLabel:string|undefined;
+ let saleType:string|null=null;
  $('tr').each((_,row)=>{
   const cells=$(row).find('td,th');if(cells.length!==2)return;
   const key=cells.eq(0).text().replace(/\([^)]*\)/g,' ').replace(/\s+/g,' ').trim(),value=cells.eq(1).text().trim(),parsed=amount(value),shares=shareCount(value);
-  if(/^(?:Total )?Issue Size(?: in .*)?$/i.test(key)&&parsed!=null){size=parsed;sizeLabel=value;}
+  if(/^(?:(?:Total )?Issue Size|Total IPO Size)(?: in .*)?$/i.test(key)&&parsed!=null){size=parsed;sizeLabel=value;}
   else if(/^Fresh Issue(?: Size)?(?: in .*)?$/i.test(key)){freshIssue=parsed;freshShares=shares;}
   else if(/^(?:OFS|Offer for Sale)(?: Size)?(?: in .*)?$/i.test(key)){ofsIssue=parsed;ofsShares=shares;}
+  else if(/^Sale Type$/i.test(key)){saleType=/\bOFS|offer for sale\b/i.test(value)?'OFS':/\bfresh\b/i.test(value)?'Fresh issue':null;}
  });
  const fullText=$('body').text().replace(/\s+/g,' ').trim();
  const quotaStart=fullText.search(/Investor Quota/i);
@@ -76,7 +78,9 @@ export function parseIPOOfferDetails(html:string):Partial<IPO>{
   if(freshPositive&&ofsPositive)issueType='Hybrid';
   else if(freshPositive)issueType='Fresh issue';
   else if(ofsPositive)issueType='OFS';
- }
+ }else if(saleType)issueType=saleType;
+ else if(hasFresh&&!hasOfs&&freshIssue!=null&&size!=null&&Math.abs(freshIssue-size)<=Math.max(0.03,size*0.003))issueType='Fresh issue';
+ else if(hasOfs&&!hasFresh&&ofsIssue!=null&&size!=null&&Math.abs(ofsIssue-size)<=Math.max(0.03,size*0.003))issueType='OFS';
  return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,retailQuotaPercent,retailSubscription};
 }
 
@@ -100,4 +104,55 @@ export function parseIPOIssueTypeFromLabel(label:string,totalSize:number|null):P
  if(hasOfs&&/\b(?:OFS|offer\s+for\s+sale)\s+issue\b/i.test(label))return {ofsIssue,ofsShares,issueType:'OFS'};
  if(/\bfresh\s+issue\b/i.test(label)&&!/\bOFS\b/i.test(label))return {freshIssue:totalSize,issueType:'Fresh issue'};
  return {};
+}
+
+export type IPOProviderRow={name:string;url:string;offerUrl:string;gmp:number|null;size:number|null};
+const providerURL=(href:string,base:string,hosts:string[])=>{try{const url=new URL(href,base);return url.protocol==='https:'&&hosts.includes(url.hostname)?url.href:null;}catch{return null;}};
+const providerNumber=(value:string)=>{if(/^\s*(?:(?:₹|INR|Rs\.?)\s*)?(?:--|—|-|N\/A|NA)(?:\s|$)/i.test(value))return null;const match=value.replace(/,/g,'').match(/([+-])?\s*₹?\s*(\d+(?:\.\d+)?)/);return match?Number(match[2])*(match[1]==='-'?-1:1):null;};
+const providerCrores=(value:string)=>{const matches=[...value.replace(/,/g,'').matchAll(/(\d+(?:\.\d+)?)\s*(?:Cr\.?|crores?)\b/ig)];return matches.length?Number(matches[matches.length-1][1]):null;};
+const cleanHeader=(value:string)=>value.replace(/[▲▼]/g,'').replace(/\s+/g,' ').trim().toUpperCase();
+
+export function parseIPOWatchGMP(html:string,source:string):IPOProviderRow[]{
+ const $=load(html),rows:IPOProviderRow[]=[];
+ $('table').each((_,table)=>{
+  const header=$(table).find('tr').first().find('th,td').map((_,cell)=>cleanHeader($(cell).text())).get();
+  const nameIndex=header.findIndex(h=>/^(?:IPO )?NAME$|^COMPANY$/.test(h)),gmpIndex=header.findIndex(h=>/^(?:IPO )?GMP$/.test(h));
+  if(nameIndex<0||gmpIndex<0)return;
+  $(table).find('tr').slice(1).each((_,row)=>{
+   const cells=$(row).find('td,th'),link=cells.eq(nameIndex).find('a[href]').first(),name=link.text().trim()||cells.eq(nameIndex).text().trim();
+   const url=providerURL(link.attr('href')||'',source,['ipowatch.in','www.ipowatch.in']);if(!name||!url)return;
+   rows.push({name,url,offerUrl:url,gmp:providerNumber(cells.eq(gmpIndex).text()),size:null});
+  });
+ });
+ return rows;
+}
+
+export function parseInvestorGainGMP(html:string,source:string):IPOProviderRow[]{
+ const $=load(html),table=$('#reportTable');if(!table.length)return [];
+ const header=table.find('thead tr').first().find('th,td').map((_,cell)=>cleanHeader($(cell).text())).get();
+ const nameIndex=header.findIndex(h=>h==='NAME'),gmpIndex=header.findIndex(h=>h==='GMP'),sizeIndex=header.findIndex(h=>h==='IPO SIZE');
+ if(nameIndex<0||gmpIndex<0)return [];
+ const rows:IPOProviderRow[]=[];
+ table.find('tbody tr').each((_,row)=>{
+  const cells=$(row).find('td,th'),link=cells.eq(nameIndex).find('a[href]').first(),name=link.text().trim();
+  const url=providerURL(link.attr('href')||'',source,['investorgain.com','www.investorgain.com']);if(!name||!url)return;
+  const offerUrl=providerURL(url.replace('/gmp/','/ipo/'),source,['investorgain.com','www.investorgain.com']);
+  rows.push({name,url,offerUrl:offerUrl||url,gmp:providerNumber(cells.eq(gmpIndex).text()),size:sizeIndex<0?null:providerCrores(cells.eq(sizeIndex).text())});
+ });
+ return rows;
+}
+
+export function parseIPOCentralGMP(html:string,source:string):IPOProviderRow[]{
+ const $=load(html),rows:IPOProviderRow[]=[];
+ $('table').each((_,table)=>{
+  const header=$(table).find('tr').first().find('th,td').map((_,cell)=>cleanHeader($(cell).text())).get();
+  const nameIndex=header.findIndex(h=>h==='IPO NAME'),gmpIndex=header.findIndex(h=>h==='GMP');
+  if(nameIndex<0||gmpIndex<0)return;
+  $(table).find('tr').slice(1).each((_,row)=>{
+   const cells=$(row).find('td,th'),link=cells.eq(nameIndex).find('a[href]').first(),name=link.text().trim()||cells.eq(nameIndex).text().trim();
+   const url=providerURL(link.attr('href')||'',source,['ipocentral.in','www.ipocentral.in']);if(!name||!url)return;
+   rows.push({name,url,offerUrl:url,gmp:providerNumber(cells.eq(gmpIndex).text()),size:null});
+  });
+ });
+ return rows;
 }
