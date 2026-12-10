@@ -1,5 +1,18 @@
 import {load} from 'cheerio';
 import type {IPO} from './ipos';
+function isoDate(value:string){
+ const input=value.replace(/(\d)(st|nd|rd|th)\b/ig,'$1').trim();
+ const iso=input.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
+ const dayFirst=input.match(/\b(\d{1,2})[\s./-]+([A-Za-z]{3,9})[\s,./-]+(\d{4})\b/);
+ const monthFirst=input.match(/\b([A-Za-z]{3,9})[\s,./-]+(\d{1,2})[\s,./-]+(\d{4})\b/);
+ const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+ const year=Number(iso?.[1]||dayFirst?.[3]||monthFirst?.[3]);
+ const month=iso?Number(iso[2])-1:months.findIndex(name=>(dayFirst?.[2]||monthFirst?.[1]||'').toLowerCase().startsWith(name));
+ const day=Number(iso?.[3]||dayFirst?.[1]||monthFirst?.[2]);
+ if(!year||month<0||day<1)return undefined;
+ const date=new Date(Date.UTC(year,month,day));
+ return date.getUTCFullYear()===year&&date.getUTCMonth()===month&&date.getUTCDate()===day?`${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`:undefined;
+}
 export function parseIPOFeed(html:string,source:string):IPO[]{
  const $=load(html),ipos:IPO[]=[];
  if(!$('h1').text().match(/IPO/i))throw Error('Unexpected source page');
@@ -81,7 +94,11 @@ export function parseIPOOfferDetails(html:string):Partial<IPO>{
  }else if(saleType)issueType=saleType;
  else if(hasFresh&&!hasOfs&&freshIssue!=null&&size!=null&&Math.abs(freshIssue-size)<=Math.max(0.03,size*0.003))issueType='Fresh issue';
  else if(hasOfs&&!hasFresh&&ofsIssue!=null&&size!=null&&Math.abs(ofsIssue-size)<=Math.max(0.03,size*0.003))issueType='OFS';
- return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,retailQuotaPercent,retailSubscription};
+ let listing:string|undefined;
+ $('h2').filter((_,heading)=>$(heading).text().trim()==='IPO Timeline').parent().find('p').each((_,paragraph)=>{
+  if($(paragraph).text().trim()==='Listing')listing=isoDate($(paragraph).next('p').text().split(' · ')[0]);
+ });
+ return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,retailQuotaPercent,retailSubscription,listing};
 }
 
 export function parseIPOIssueTypeFromLabel(label:string,totalSize:number|null):Partial<IPO>{
