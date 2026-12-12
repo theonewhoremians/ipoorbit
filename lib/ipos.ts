@@ -23,7 +23,7 @@ export const money=(n:number|null)=>n===null?'To be announced':'₹'+n.toLocaleS
 export const dateLabel=(s:string)=>s?new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}):'To be announced';
 export function issueStatus(p:IPO,now=new Date()){const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(now);if(p.close&&today>p.close)return 'Closed';if(!p.open)return 'Pipeline';return today<p.open?'Upcoming':'Open now';}
 
-export const gmpLabel=(p:IPO)=>p.gmp==null?(p.gmpEvidence?.length?(p.gmpEvidence.length===1?'Awaiting another GMP report':'Waiting for comparable GMP figures'):'No current GMP reports'):money(p.gmp)+(p.high?` (${p.gmp>0?'+':''}${(p.gmp/p.high*100).toFixed(2)}%)`: "");
+export const gmpLabel=(p:IPO)=>p.gmp==null?'NA':money(p.gmp)+(p.high?` (${p.gmp>0?'+':''}${(p.gmp/p.high*100).toFixed(2)}%)`: "");
 export const gmpTone=(value:number|null|undefined)=>value==null?'gmp-neutral':value>0?'gmp-positive':value<0?'gmp-negative':'gmp-neutral';
 export const sizeLabel=(p:IPO)=>p.sizeLabel||(p.size!=null?money(p.size)+' Cr':p.sizeEvidence?.length===1?'Awaiting another issue-size report':p.sizeEvidence?.length?'Waiting for comparable issue-size figures':'Awaiting issuer disclosure');
 export const retailQuotaLabel=(p:IPO)=>p.retailQuotaSize==null?(p.retailQuotaPercent==null?'Awaiting prospectus':`${p.retailQuotaPercent}% · amount pending`):`₹${p.retailQuotaSize.toFixed(2)} Cr${p.retailQuotaPercent==null?'':` (${p.retailQuotaPercent}%)`}`;
