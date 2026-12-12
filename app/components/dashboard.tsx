@@ -2,7 +2,8 @@
 import {useState,useEffect,useRef,useCallback} from 'react';
 import {motion,AnimatePresence,MotionConfig,useIsPresent,useReducedMotion} from 'framer-motion';
 import {SwitchButtons,cardMotion,shiftTransition,usePanelSwitch} from './transitions';
-import {ArrowUpRight,ArrowRight,Search,Bookmark,CalendarDays,LayoutGrid,RefreshCw,X,SlidersHorizontal,Pause,Play,Orbit as OrbitIcon,ExternalLink,FileText,Check} from 'lucide-react';
+import {ArrowUpRight,ArrowRight,Search,Bookmark,CalendarDays,Clock3,ArrowUpDown,LayoutGrid,RefreshCw,X,SlidersHorizontal,Pause,Play,Orbit as OrbitIcon,ExternalLink,FileText,Check} from 'lucide-react';
+import OrbitSelect from './orbit-select';
 import Orbit from './orbit';
 import Research from './research';
 import CompanyLogo from './company-logo';
@@ -59,8 +60,35 @@ function Detail({ipo,onClose,saved,onSave}:{ipo:IPO;onClose:()=>void;saved:boole
   </div>
  </motion.dialog>
 }
+const indiaDay = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata'});
+const dayMs = 86_400_000;
+
+function ClosingCountdown({open, close}: Pick<IPO,'open'|'close'>) {
+ const end = Date.parse(close);
+ if (!Number.isFinite(end)) {
+  return <span className="closing-countdown"><Clock3 size={17}/>Close date pending</span>;
+ }
+ // Compare Indian calendar dates at the same UTC boundary, independent of the viewer's timezone.
+ const days = Math.round((end - Date.parse(indiaDay.format(new Date()))) / dayMs);
+ const duration = (end - Date.parse(open)) / dayMs;
+ const remaining = duration > 0 ? Math.min(1, days / duration) : 1;
+ return (
+  <time className="closing-countdown" dateTime={close} title={'Closes '+dateLabel(close)} data-final={days<=1}>
+   {days>0 ? <>
+    <span className="closing-dial">
+     <svg viewBox="0 0 36 36" aria-hidden="true">
+      <circle cx="18" cy="18" r="16"/>
+      <circle cx="18" cy="18" r="16" pathLength="100" strokeDasharray="100" strokeDashoffset={100*(1-remaining)}/>
+     </svg>
+     <strong>{days}</strong>
+    </span>
+    {days===1?'day left':'days left'}
+   </> : <><Clock3 size={18} aria-hidden="true"/>{days===0?'Closes today':'Closed'}</>}
+  </time>
+ );
+}
+
 function OpenIPOContent({ipo,index,saved,onToggle,onSelect}:{ipo:IPO;index:number;saved:boolean;onToggle:()=>void;onSelect:()=>void}){
- const implied=ipo.high!=null&&ipo.gmp!=null?ipo.high+ipo.gmp:null;
  const offerTotal=(ipo.freshIssue||0)+(ipo.ofsIssue||0);
  const freshWidth=offerTotal>0?(ipo.freshIssue||0)/offerTotal*100:0;
  const ofsWidth=offerTotal>0?(ipo.ofsIssue||0)/offerTotal*100:0;
@@ -68,12 +96,6 @@ function OpenIPOContent({ipo,index,saved,onToggle,onSelect}:{ipo:IPO;index:numbe
  const retailPercent=ipo.retailQuotaPercent??(ipo.retailQuotaSize!=null&&ipo.size?ipo.retailQuotaSize/ipo.size*100:null);
  const gmpText=ipo.gmp==null?'NA':`${ipo.gmp>0?'+':ipo.gmp<0?'−':''}${money(Math.abs(ipo.gmp))}`;
  const gmpPercent=ipo.gmp!=null&&ipo.high?`${ipo.gmp>0?'+':ipo.gmp<0?'−':''}${(Math.abs(ipo.gmp)/ipo.high*100).toFixed(2)}%`:null;
- const today=Date.parse(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date())+'T00:00:00Z');
- const close=ipo.close?Date.parse(ipo.close+'T00:00:00Z'):NaN;
- const open=ipo.open?Date.parse(ipo.open+'T00:00:00Z'):today;
- const daysToClose=Number.isFinite(close)?Math.round((close-today)/86400000):null;
- const closeText=daysToClose==null?'Closing date not announced':daysToClose<0?'Subscription window ended':daysToClose===0?'Closes today':`Closes in ${daysToClose} ${daysToClose===1?'day':'days'}`;
- const windowProgress=Number.isFinite(close)&&close>open?Math.max(0,Math.min(100,(today-open)/(close-open)*100)):100;
  return <>
   <div className="open-card-header">
    <div className="card-identity">
@@ -91,18 +113,6 @@ function OpenIPOContent({ipo,index,saved,onToggle,onSelect}:{ipo:IPO;index:numbe
     <Bookmark size={17} fill={saved?'currentColor':'none'}/>
    </button>
   </div>
-  <dl className="open-prices" aria-label="IPO prices">
-   {ipo.low!=null&&ipo.low===ipo.high
-    ? <div><dt>Fixed price</dt><dd>{money(ipo.low)}</dd></div>
-    : <>
-       <div><dt>Floor price</dt><dd>{ipo.low==null?'NA':money(ipo.low)}</dd></div>
-       <div><dt>Cap price</dt><dd>{ipo.high==null?'NA':money(ipo.high)}</dd></div>
-      </>}
-   <div className={'open-implied '+gmpTone(ipo.gmp)}>
-    <dt>GMP implied</dt>
-    <dd>{implied==null?'NA':money(implied)}</dd>
-   </div>
-  </dl>
   <div className="open-summary-grid">
    <section className="open-summary-card">
     <div className="open-summary-heading"><span>Issue size</span>{ipo.issueType&&<small>{ipo.issueType}</small>}</div>
@@ -125,7 +135,16 @@ function OpenIPOContent({ipo,index,saved,onToggle,onSelect}:{ipo:IPO;index:numbe
     <span className="open-summary-note">{retailPercent!=null?`${retailPercent.toLocaleString('en-IN',{maximumFractionDigits:2})}% of the issue`:'Retail allocation not disclosed'}</span>
    </section>
   </div>
-  <div className="open-card-footer"><div className="open-close-timeline"><div className="open-close-track" aria-hidden="true"><span style={{width:`${windowProgress}%`}}/></div><div className="open-date-row"><span><CalendarDays size={14}/>{ipo.open&&ipo.close?`${dateLabel(ipo.open)} – ${dateLabel(ipo.close)}`:'Dates not announced'}</span><strong>{closeText}</strong></div></div><div className="open-card-actions"><div className="open-source-links"><a className="card-source" href={ipo.source} target="_blank" rel="noreferrer" aria-label={'IPO Market data source for '+ipo.name}>IPO data <ExternalLink size={13}/></a>{ipo.issueDisclosureUrl&&<a className="card-source" href={ipo.issueDisclosureUrl} target="_blank" rel="noreferrer" aria-label={'Official offer filing for '+ipo.name}>Offer filing <ExternalLink size={13}/></a>}</div><button aria-label={'View '+ipo.name+' details'} onClick={onSelect}><ArrowRight size={17}/></button></div></div>
+  <div className="open-card-footer">
+   <ClosingCountdown open={ipo.open} close={ipo.close}/>
+   <div className="open-card-actions">
+    <div className="open-source-links">
+     <a className="card-source" href={ipo.source} target="_blank" rel="noreferrer" aria-label={'IPO Market data source for '+ipo.name}>IPO data <ExternalLink size={13}/></a>
+     {ipo.issueDisclosureUrl&&<a className="card-source" href={ipo.issueDisclosureUrl} target="_blank" rel="noreferrer" aria-label={'Official offer filing for '+ipo.name}>Offer filing <ExternalLink size={13}/></a>}
+    </div>
+    <button aria-label={'View '+ipo.name+' details'} onClick={onSelect}><ArrowRight size={17}/></button>
+   </div>
+  </div>
  </>;
 }
 
@@ -163,10 +182,14 @@ export default function Dashboard(){
  <section className="stats-bar">{[[String(upcoming.length).padStart(2,'0'),'Upcoming IPOs','On the horizon'],[String(ipos.filter(p=>issueStatus(p)==='Open now').length).padStart(2,'0'),'Open for subscription','Accepting applications'],[money(Math.round(total))+' Cr','Tracked issue value','Scheduled issues'],[String(ipos.filter(p=>!p.open).length).padStart(2,'0'),'In the pipeline','Dates yet to be announced']].map(([value,title,note],i)=><div className="stat" key={title}><div><span>{title}</span>{i===0?<ArrowUpRight size={16}/>:i===1?<span className="tiny-dot"/>:null}</div><strong>{value}</strong><small>{note}</small></div>)}</section>
  <motion.div key={view} {...shift} className={'content-grid '+(['Discover','Calendar'].includes(view)?'no-latest':'')} id="explore"><section className="main-content"><div className="section-top"><div>{view==='Watchlist'&&<span className="eyebrow">YOUR PERSONAL RADAR</span>}<h2>{view==='Discover'?'Explore IPOs':view==='Watchlist'?'Your watchlist':view==='Calendar'?'IPO calendar':view==='AI Research'?'AI recommendations':'The newsroom'}<span className="count">{view==='Watchlist'?saved.length:activeIpos.length}</span></h2></div><button className="refresh-button" disabled={loading} onClick={refresh}><RefreshCw size={14} className={loading?'spin':''}/><span>{loading?'Refreshing':'Refresh'}</span></button></div>
  {storageError&&<p role="status" className="notice">{storageError}</p>}
- {view==='AI Research'?<Research ipos={activeIpos} onSelect={selectIPO}/>:view==='Newsroom'?<NewsFeed/>:<><div className="toolbar">{view!=='Calendar'&&<label className="search-box"><Search size={17}/><input aria-label="Search companies" placeholder="Search a company or sector…" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button aria-label="Clear search" onClick={()=>setQuery('')}><X size={14}/></button>}</label>}<label className="board-select"><SlidersHorizontal size={15}/><select aria-label="Filter market board" value={board} onChange={e=>setBoard(e.target.value)}><option>All boards</option><option>Mainboard</option><option>SME</option></select></label></div>
+ {view==='AI Research'?<Research ipos={activeIpos} onSelect={selectIPO}/>:view==='Newsroom'?<NewsFeed/>:<><div className="toolbar">{view!=='Calendar'&&<label className="search-box"><Search size={17}/><input aria-label="Search companies" placeholder="Search a company or sector…" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button aria-label="Clear search" onClick={()=>setQuery('')}><X size={14}/></button>}</label>}
+  <OrbitSelect label="Filter market board" icon={SlidersHorizontal} options={['All boards','Mainboard','SME']} value={board} onChange={setBoard}/>
+ </div>
  {view==='Calendar'?<IPOCalendar ipos={filtered} month={month} onMonthChange={changeMonth} onSelect={selectIPO}/>:<><div className="filter-row"><div className="tabs">
    <SwitchButtons items={filters} active={filter} onSelect={setFilter}/>
-  </div><select className="sort-select" aria-label="Sort IPOs" value={sort} onChange={e=>setSort(e.target.value)}><option>Opening soon</option><option>Issue size</option><option>Company A–Z</option></select></div>
+  </div>
+  <OrbitSelect label="Sort IPOs" icon={ArrowUpDown} options={['Opening soon','Issue size','Company A–Z']} value={sort} onChange={setSort}/>
+ </div>
   <div className="cards">
    <AnimatePresence mode="popLayout" initial={false}>
     {filtered.map((p,i)=>{

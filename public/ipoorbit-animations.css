@@ -147,32 +147,39 @@
   to { opacity: 1; }
 }
 
+@keyframes menu-in {
+  from { opacity: 0; transform: scale(.97); }
+}
+
+@keyframes draw-countdown {
+  from { stroke-dashoffset: 100; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   button:active { transform: scale(.97); }
-  .header nav button:active, .tabs button:active { transform: none; }
+  .header nav button:active, .tabs button:active, .orbit-select:active { transform: none; }
+  .orbit-chevron { transition: transform .18s ease; }
+  .orbit-menu[data-state=open] { animation: menu-in .15s ease-out; }
   .detail-dialog[open]::backdrop { animation: backdrop-in .2s ease-out; }
   .detail-dialog[data-closing="true"]::backdrop {
     animation: backdrop-in .14s ease-in reverse both;
   }
-  .open-prices {
-    animation: rise-in .26s cubic-bezier(.22,1,.36,1) .05s backwards;
+  .closing-dial circle:last-child {
+    animation: draw-countdown .45s cubic-bezier(.22,1,.36,1) .14s backwards;
+    transition: stroke-dashoffset .32s ease-out;
   }
   .open-split-track,
-  .open-retail-track,
-  .open-close-track {
+  .open-retail-track {
     animation: reveal-track .45s cubic-bezier(.22,1,.36,1) .08s backwards;
   }
-  .open-split-track, .open-retail-track { animation-delay: .13s; }
-  .open-close-track { animation-delay: .18s; }
   .open-split-track > span,
-  .open-retail-track > span,
-  .open-close-track > span {
+  .open-retail-track > span {
     transition: width .32s ease-out, background-color .2s;
   }
   .open-gmp > strong {
     animation: rise-in .22s cubic-bezier(.22,1,.36,1);
   }
-  .open-gmp-change, .open-implied dd {
+  .open-gmp-change {
     transition: color .22s, background-color .22s;
   }
 }
