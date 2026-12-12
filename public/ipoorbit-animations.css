@@ -154,7 +154,9 @@
   .detail-dialog[data-closing="true"]::backdrop {
     animation: backdrop-in .14s ease-in reverse both;
   }
-  .open-price-track,
+  .open-prices {
+    animation: rise-in .26s cubic-bezier(.22,1,.36,1) .05s backwards;
+  }
   .open-split-track,
   .open-retail-track,
   .open-close-track {
@@ -162,16 +164,15 @@
   }
   .open-split-track, .open-retail-track { animation-delay: .13s; }
   .open-close-track { animation-delay: .18s; }
-  .open-price-track > *,
   .open-split-track > span,
   .open-retail-track > span,
   .open-close-track > span {
-    transition: left .32s ease-out, width .32s ease-out, background-color .2s;
+    transition: width .32s ease-out, background-color .2s;
   }
   .open-gmp > strong {
     animation: rise-in .22s cubic-bezier(.22,1,.36,1);
   }
-  .open-gmp-percent, .open-implied-value {
+  .open-gmp-change, .open-implied dd {
     transition: color .22s, background-color .22s;
   }
 }
