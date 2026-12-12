@@ -76,13 +76,13 @@ function ClosingCountdown({open, close}: Pick<IPO,'open'|'close'>) {
   <time className="closing-countdown" dateTime={close} title={'Closes '+dateLabel(close)} data-final={days<=1}>
    {days>0 ? <>
     <span className="closing-dial">
-     <svg viewBox="0 0 36 36" aria-hidden="true">
+     <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
       <circle cx="18" cy="18" r="16"/>
       <circle cx="18" cy="18" r="16" pathLength="100" strokeDasharray="100" strokeDashoffset={100*(1-remaining)}/>
      </svg>
      <strong>{days}</strong>
     </span>
-    {days===1?'day left':'days left'}
+    <span>{days===1?' day left':' days left'}</span>
    </> : <><Clock3 size={18} aria-hidden="true"/>{days===0?'Closes today':'Closed'}</>}
   </time>
  );
