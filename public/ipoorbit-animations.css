@@ -123,3 +123,7 @@ button:active {
     transition: none !important;
   }
 }
+
+.card-metrics > .share-issue .source-agreement {
+  display: none;
+}

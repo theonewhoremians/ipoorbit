@@ -1,6 +1,6 @@
 export type IPOValueEvidence={provider:string;url:string;value:number};
 export type IPOOfferEvidence={provider:string;url:string;issueType:string|null;freshIssue:number|null;ofsIssue:number|null;freshShares:number|null;ofsShares:number|null};
-export type IPOConsensus={agreeing:number;total:number;used?:number};
+export type IPOConsensus={agreeing:number;total:number};
 export type IPO = { id:string; name:string; board:string; open:string; close:string; listing?:string; low:number|null; high:number|null; size:number|null; sizeLabel?:string; gmp?:number|null; lot:number|null; sector:string; source:string; retailQuotaSize?:number|null; retailQuotaPercent?:number|null; retailSubscription?:number|null; issueType?:string|null; freshIssue?:number|null; ofsIssue?:number|null; freshShares?:number|null; ofsShares?:number|null; issueDisclosureUrl?:string; issueDisclosureDate?:string; gmpEvidence?:IPOValueEvidence[]; sizeEvidence?:IPOValueEvidence[]; offerEvidence?:IPOOfferEvidence[]; gmpConsensus?:IPOConsensus; sizeConsensus?:IPOConsensus; offerConsensus?:IPOConsensus; freshIssueConsensus?:IPOConsensus; ofsIssueConsensus?:IPOConsensus; freshSharesConsensus?:IPOConsensus; ofsSharesConsensus?:IPOConsensus };
 const rows: [string,string,string,string,number|null,number|null,number|null,number|null,string][] = [
  ['National Stock Exchange of India','Mainboard','2026-09-17','2026-09-21',1700,1785,22561.57,8,'Financial services'],
@@ -23,16 +23,15 @@ export const money=(n:number|null)=>n===null?'To be announced':'₹'+n.toLocaleS
 export const dateLabel=(s:string)=>s?new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}):'To be announced';
 export function issueStatus(p:IPO,now=new Date()){const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(now);if(p.close&&today>p.close)return 'Closed';if(!p.open)return 'Pipeline';return today<p.open?'Upcoming':'Open now';}
 
-const averageSuffix=(stats?:IPOConsensus)=>stats?.used&&stats.used>1?` · avg ${stats.used} sources`:'';
-export const gmpLabel=(p:IPO)=>p.gmp==null?(p.gmpEvidence?.length?(p.gmpEvidence.length===1?'Awaiting another GMP report':'Waiting for comparable GMP figures'):'No current GMP reports'):money(p.gmp)+(p.high?` (${p.gmp>0?'+':''}${(p.gmp/p.high*100).toFixed(2)}%)`: "")+averageSuffix(p.gmpConsensus);
+export const gmpLabel=(p:IPO)=>p.gmp==null?(p.gmpEvidence?.length?(p.gmpEvidence.length===1?'Awaiting another GMP report':'Waiting for comparable GMP figures'):'No current GMP reports'):money(p.gmp)+(p.high?` (${p.gmp>0?'+':''}${(p.gmp/p.high*100).toFixed(2)}%)`: "");
 export const gmpTone=(value:number|null|undefined)=>value==null?'gmp-neutral':value>0?'gmp-positive':value<0?'gmp-negative':'gmp-neutral';
-export const sizeLabel=(p:IPO)=>(p.sizeLabel||(p.size!=null?money(p.size)+' Cr':p.sizeEvidence?.length===1?'Awaiting another issue-size report':p.sizeEvidence?.length?'Waiting for comparable issue-size figures':'Awaiting issuer disclosure'))+averageSuffix(p.sizeConsensus);
+export const sizeLabel=(p:IPO)=>p.sizeLabel||(p.size!=null?money(p.size)+' Cr':p.sizeEvidence?.length===1?'Awaiting another issue-size report':p.sizeEvidence?.length?'Waiting for comparable issue-size figures':'Awaiting issuer disclosure');
 export const retailQuotaLabel=(p:IPO)=>p.retailQuotaSize==null?(p.retailQuotaPercent==null?'Awaiting prospectus':`${p.retailQuotaPercent}% · amount pending`):`₹${p.retailQuotaSize.toFixed(2)} Cr${p.retailQuotaPercent==null?'':` (${p.retailQuotaPercent}%)`}`;
 export const retailSubscriptionLabel=(p:IPO)=>p.retailSubscription==null?(issueStatus(p)==='Open now'?'Awaiting exchange update':'Shown after bidding opens'):`${p.retailSubscription.toFixed(2)}x`;
-const offerAmount=(amount:number|undefined|null,shares:number|undefined|null,stats?:IPOConsensus)=>((amount!=null&&(amount>0||shares==null)?(amount===0?'None':`₹${amount.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:3})} Cr`):shares!=null?`${shares.toLocaleString('en-IN')} shares`:'Amount not disclosed')+averageSuffix(stats));
+const offerAmount=(amount:number|undefined|null,shares:number|undefined|null)=>amount!=null&&(amount>0||shares==null)?(amount===0?'None':`₹${amount.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:3})} Cr`):shares!=null?`${shares.toLocaleString('en-IN')} shares`:'Amount not disclosed';
 export const offerAmountLabel=offerAmount;
 export const issueTypeLabel=(p:IPO)=>{
- const fresh=offerAmount(p.freshIssue,p.freshShares,p.freshIssueConsensus||p.freshSharesConsensus),ofs=offerAmount(p.ofsIssue,p.ofsShares,p.ofsIssueConsensus||p.ofsSharesConsensus);
- if(!p.issueType){const state=p.offerEvidence?.length?(p.offerEvidence.length===1?'Awaiting another offer report':'Offer type differs by source'):'Awaiting offer document';const amounts=[p.freshIssue!=null||p.freshShares!=null?`Fresh ${fresh}`:'',p.ofsIssue!=null||p.ofsShares!=null?`OFS ${ofs}`:''].filter(Boolean);return amounts.length?`${state} · ${amounts.join(' + ')}`:state;}
- return p.issueType==='Hybrid'?`Hybrid · Fresh ${fresh} + OFS ${ofs}`:p.issueType==='Fresh issue'?`Fresh issue · ${fresh}`:`OFS · ${ofs}`;
+ const fresh=offerAmount(p.freshIssue,p.freshShares),ofs=offerAmount(p.ofsIssue,p.ofsShares);
+ if(!p.issueType){const state=p.offerEvidence?.length?(p.offerEvidence.length===1?'Awaiting another offer report':'Offer type differs by source'):'Awaiting offer document';const amounts=[p.freshIssue!=null||p.freshShares!=null?`Fresh (${fresh})`:'',p.ofsIssue!=null||p.ofsShares!=null?`OFS (${ofs})`:''].filter(Boolean);return amounts.length?`${state} · ${amounts.join(' + ')}`:state;}
+ return p.issueType==='Hybrid'?`Hybrid · Fresh (${fresh}) + OFS (${ofs})`:p.issueType==='Fresh issue'?`Fresh issue (${fresh})`:`OFS (${ofs})`;
 };

@@ -63,7 +63,7 @@ function numericConsensus(votes:IPOValueEvidence[],same:(a:number,b:number)=>boo
  const tied=distinctGroups.filter(group=>group.length===max).length>1;
  const chosen=max>=2&&!tied?best:values.map(v=>v.value);
  const value=values.length>=2?chosen.reduce((sum,current)=>sum+current,0)/chosen.length:null;
- return {value,stats:{agreeing:max,total:values.length,used:chosen.length}};
+ return {value,stats:{agreeing:max,total:values.length}};
 }
 function categoryConsensus(votes:Array<{value:string}>):{value:string|null;stats:IPOConsensus}{
  const counts=new Map<string,number>();
