@@ -61,9 +61,9 @@ function numericConsensus(votes:IPOValueEvidence[],same:(a:number,b:number)=>boo
  }
  const max=best.length;
  const tied=distinctGroups.filter(group=>group.length===max).length>1;
- const sorted=best.slice().sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);
- const value=max>=2&&!tied?(sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2):null;
- return {value,stats:{agreeing:max,total:values.length}};
+ const chosen=max>=2&&!tied?best:values.map(v=>v.value);
+ const value=values.length>=2?chosen.reduce((sum,current)=>sum+current,0)/chosen.length:null;
+ return {value,stats:{agreeing:max,total:values.length,used:chosen.length}};
 }
 function categoryConsensus(votes:Array<{value:string}>):{value:string|null;stats:IPOConsensus}{
  const counts=new Map<string,number>();
@@ -86,17 +86,23 @@ export async function GET(){
  const active=(items:IPO[])=>items.filter(p=>issueStatus(p)!=='Closed');
  const reply=(ipos:IPO[],updatedAt:string,mode:string,message:string)=>Response.json({
   ipos:active(ipos).map(p=>{
-   const disclosed=applyIPOOfferDisclosure(p);
+   const disclosed=applyIPOOfferDisclosure(p),disclosureReplacedSize=disclosed.sizeLabel!==p.sizeLabel,hasAverageSize=(p.sizeConsensus?.total??0)>=2;
+   const offerValue=(reported:number|null|undefined,official:number|null|undefined,stats?:IPOConsensus)=>official!==reported?official:(stats?.total??0)>=2?reported:null;
    return {
     ...disclosed,
-    gmp:p.gmpConsensus?.agreeing&&p.gmpConsensus.agreeing>=2?p.gmp:null,
-    size:p.sizeConsensus?.agreeing&&p.sizeConsensus.agreeing>=2?p.size:null,
-    sizeLabel:p.sizeConsensus?.agreeing&&p.sizeConsensus.agreeing>=2?p.sizeLabel:p.sizeLabel,
-    issueType:p.offerConsensus?.agreeing&&p.offerConsensus.agreeing>=2?p.issueType:null,
-    freshIssue:p.offerConsensus?.agreeing&&p.offerConsensus.agreeing>=2?p.freshIssue:null,
-    ofsIssue:p.offerConsensus?.agreeing&&p.offerConsensus.agreeing>=2?p.ofsIssue:null,
-    freshShares:p.offerConsensus?.agreeing&&p.offerConsensus.agreeing>=2?p.freshShares:null,
-    ofsShares:p.offerConsensus?.agreeing&&p.offerConsensus.agreeing>=2?p.ofsShares:null
+    gmp:(p.gmpConsensus?.total??0)>=2?p.gmp:null,
+    size:disclosureReplacedSize?disclosed.size:hasAverageSize?p.size:null,
+    sizeConsensus:disclosureReplacedSize?undefined:p.sizeConsensus,
+    sizeLabel:disclosureReplacedSize?disclosed.sizeLabel:p.sizeLabel,
+    issueType:disclosed.issueType!==p.issueType?disclosed.issueType:p.offerConsensus?.agreeing&&p.offerConsensus.agreeing>=2?p.issueType:null,
+    freshIssue:offerValue(p.freshIssue,disclosed.freshIssue,p.freshIssueConsensus),
+    ofsIssue:offerValue(p.ofsIssue,disclosed.ofsIssue,p.ofsIssueConsensus),
+    freshShares:offerValue(p.freshShares,disclosed.freshShares,p.freshSharesConsensus),
+    ofsShares:offerValue(p.ofsShares,disclosed.ofsShares,p.ofsSharesConsensus),
+    freshIssueConsensus:disclosed.freshIssue!==p.freshIssue?undefined:p.freshIssueConsensus,
+    ofsIssueConsensus:disclosed.ofsIssue!==p.ofsIssue?undefined:p.ofsIssueConsensus,
+    freshSharesConsensus:disclosed.freshShares!==p.freshShares?undefined:p.freshSharesConsensus,
+    ofsSharesConsensus:disclosed.ofsShares!==p.ofsShares?undefined:p.ofsSharesConsensus
    };
   }),
   updatedAt,mode,message
@@ -200,6 +206,8 @@ export async function GET(){
    p.issueType=issueType;
    p.freshIssue=freshResult.value;p.ofsIssue=ofsResult.value;
    p.freshShares=freshSharesResult.value;p.ofsShares=ofsSharesResult.value;
+   p.freshIssueConsensus=freshResult.stats;p.ofsIssueConsensus=ofsResult.stats;
+   p.freshSharesConsensus=freshSharesResult.stats;p.ofsSharesConsensus=ofsSharesResult.stats;
   }
 
   const partial=successful.length<2;

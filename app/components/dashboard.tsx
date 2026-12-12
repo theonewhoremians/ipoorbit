@@ -19,7 +19,7 @@ function SourceChecks({ipo}:{ipo:IPO}){
   {label:'Fresh / OFS',rows:(ipo.offerEvidence||[]).map(e=>({provider:e.provider,url:e.url,value:offers(e)})).filter(e=>e.value)}
  ].filter(group=>group.rows.length);
  if(!groups.length)return null;
- return <details className="source-checks"><summary>Compare source reports</summary><div className="source-checks-body">{groups.map(group=><div key={group.label}><strong>{group.label}</strong><div>{group.rows.map(row=><a key={row.provider} href={row.url} target="_blank" rel="noreferrer">{row.provider} · {row.value}<ExternalLink size={12}/></a>)}</div></div>)}</div></details>;
+ return <details className="source-checks"><summary>Compare source reports · averages shown where figures differ</summary><div className="source-checks-body">{groups.map(group=><div key={group.label}><strong>{group.label}</strong><div>{group.rows.map(row=><a key={row.provider} href={row.url} target="_blank" rel="noreferrer">{row.provider} · {row.value}<ExternalLink size={12}/></a>)}</div></div>)}</div></details>;
 }
 function NewsFeed({company='India',compact=false}:{company?:string;compact?:boolean}){
  const [items,setItems]=useState<News[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(''),[cycle,setCycle]=useState(0),[updated,setUpdated]=useState('');
