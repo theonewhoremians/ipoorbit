@@ -201,7 +201,7 @@ export async function GET(){
 
    p.gmpEvidence=gmpEvidence;p.gmpConsensus=gmpResult.stats;p.gmp=gmpResult.value;
    p.sizeEvidence=sizeEvidence;p.sizeConsensus=sizeResult.stats;p.size=sizeResult.value;
-   p.sizeLabel=sizeResult.value!=null?amountLabel(sizeResult.value):sizeEvidence.length>1?'Sources differ':sizeEvidence.length===1?'Awaiting second source':undefined;
+   p.sizeLabel=sizeResult.value!=null?amountLabel(sizeResult.value):sizeEvidence.length>1?'Waiting for comparable issue-size figures':sizeEvidence.length===1?'Awaiting another issue-size report':undefined;
    p.offerEvidence=offerEvidence;p.offerConsensus={agreeing:offerAgreeing,total:offerTotal};
    p.issueType=issueType;
    p.freshIssue=freshResult.value;p.ofsIssue=ofsResult.value;
