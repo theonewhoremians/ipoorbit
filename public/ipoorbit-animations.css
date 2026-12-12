@@ -21,6 +21,48 @@
   100% { transform: scale(1) rotate(0); }
 }
 
+.hero-transition {
+  overflow: clip;
+}
+
+.header nav button,
+.tabs button {
+  position: relative;
+  isolation: isolate;
+}
+
+.header nav .nav-active::after {
+  content: none;
+}
+
+.switch-indicator {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: #33261e;
+}
+
+.header nav .switch-indicator {
+  inset: auto 0 -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.tabs button.active {
+  background: transparent;
+}
+
+.cards {
+  position: relative;
+}
+
+.cards > [data-motion-pop-id] {
+  pointer-events: none;
+}
+
 .hero {
   animation: hero-arrive .72s cubic-bezier(.2,.7,.2,1) both;
 }
@@ -52,21 +94,13 @@
   animation-play-state: paused;
 }
 
-.ipo-card {
-  transition: border-color .25s, box-shadow .25s, transform .25s cubic-bezier(.2,.7,.2,1);
-}
-
-.ipo-card:hover {
-  transform: translateY(-3px);
+/* Keep hover lift separate from the transform used to reorder cards. */
+.cards .ipo-card {
+  transition: border-color .2s, box-shadow .2s, translate .22s cubic-bezier(.22,1,.36,1);
 }
 
 .company-mark {
   transition: transform .3s cubic-bezier(.2,.7,.2,1), box-shadow .3s;
-}
-
-.ipo-card:hover .company-mark {
-  transform: rotate(-4deg) scale(1.04);
-  box-shadow: 0 5px 18px #efac8322;
 }
 
 .save-button.saved svg {
@@ -77,31 +111,69 @@
   transition: padding-left .22s ease, border-color .22s ease;
 }
 
-.news-item:hover {
-  padding-left: 5px;
-}
-
 .calendar-cell button {
   transition: transform .18s ease, filter .18s ease;
 }
 
-.calendar-cell button:hover {
-  transform: translateX(2px);
-  filter: brightness(1.2);
-}
-
 .primary svg,
+.open-card-actions > button svg,
 .card-bottom > button svg {
   transition: transform .2s ease;
 }
 
-.primary:hover svg,
-.card-bottom > button:hover svg {
-  transform: translateX(3px);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ipo-card:hover { translate: 0 -3px; }
+  .ipo-card:hover .company-mark {
+    transform: rotate(-4deg) scale(1.04);
+    box-shadow: 0 5px 18px #efac8322;
+  }
+  .news-item:hover { padding-left: 5px; }
+  .calendar-cell button:hover {
+    transform: translateX(2px);
+    filter: brightness(1.2);
+  }
+  .primary:hover svg,
+  .open-card-actions > button:hover svg,
+  .card-bottom > button:hover svg { transform: translateX(3px); }
 }
 
-button:active {
-  transform: scale(.97);
+@keyframes reveal-track {
+  from { clip-path: inset(-6px 100% -6px -6px); }
+  to { clip-path: inset(-6px); }
+}
+
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:active { transform: scale(.97); }
+  .header nav button:active, .tabs button:active { transform: none; }
+  .detail-dialog[open]::backdrop { animation: backdrop-in .2s ease-out; }
+  .detail-dialog[data-closing="true"]::backdrop {
+    animation: backdrop-in .14s ease-in reverse both;
+  }
+  .open-price-track,
+  .open-split-track,
+  .open-retail-track,
+  .open-close-track {
+    animation: reveal-track .45s cubic-bezier(.22,1,.36,1) .08s backwards;
+  }
+  .open-split-track, .open-retail-track { animation-delay: .13s; }
+  .open-close-track { animation-delay: .18s; }
+  .open-price-track > *,
+  .open-split-track > span,
+  .open-retail-track > span,
+  .open-close-track > span {
+    transition: left .32s ease-out, width .32s ease-out, background-color .2s;
+  }
+  .open-gmp > strong {
+    animation: rise-in .22s cubic-bezier(.22,1,.36,1);
+  }
+  .open-gmp-percent, .open-implied-value {
+    transition: color .22s, background-color .22s;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

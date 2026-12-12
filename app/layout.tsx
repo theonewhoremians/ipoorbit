@@ -20,7 +20,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <head><link rel="stylesheet" href="/ipoorbit-calendar.css" /><link rel="stylesheet" href="/ipoorbit-animations.css?v=2" /></head>
+      <head><link rel="stylesheet" href="/ipoorbit-calendar.css" /><link rel="stylesheet" href="/ipoorbit-animations.css?v=3" /></head>
       <body className="antialiased">{children}</body>
     </html>
   );
