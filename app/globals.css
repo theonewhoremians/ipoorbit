@@ -94,3 +94,12 @@
 .gmp-metric.gmp-positive strong{color:#83d6a0}
 .gmp-metric.gmp-negative strong{color:#f08b82}
 .gmp-metric.gmp-neutral strong{color:#b9b7b5}
+.card-gmp-value{flex:0 1 auto;max-width:35%;margin-left:auto;text-align:right;overflow-wrap:anywhere;font:700 clamp(13px,1.25vw,17px)/1.2 'Manrope',sans-serif;letter-spacing:-.35px}
+.card-gmp-value.gmp-positive{color:#83d6a0}
+.card-gmp-value.gmp-negative{color:#f08b82}
+.card-gmp-value.gmp-neutral{color:#b9b7b5}
+.open-card-metrics{grid-template-areas:"price size" "retail retail" "offer offer"}
+.open-card-metrics>.metric-size{grid-area:size;min-height:62px;padding:10px 12px;display:flex;align-items:center;background:linear-gradient(145deg,#211f1d,#19191b);border:1px solid #39322d;border-radius:8px}
+.open-card-metrics>.metric-retail{grid-area:retail}
+.open-card-metrics>.metric-size .open-size-value{margin:0;font-size:clamp(17px,1.55vw,21px);line-height:1.15;letter-spacing:-.4px}
+@media(max-width:560px){.card-gmp-value{max-width:36%;font-size:13px}.open-card-metrics>.metric-size .open-size-value{font-size:17px}}
