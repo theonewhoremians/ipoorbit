@@ -54,9 +54,41 @@
   .research-controls .orbit-select{width:100%}
 }
 
+/* Keep the mark inside its tile even when the source is a wide wordmark. */
+.ipo-card{container-type:inline-size}
+.cards .ipo-card .company-mark,.research-card-heading .company-mark{
+  --mark-size:56px;
+  width:var(--mark-size);
+  min-width:var(--mark-size);
+  height:var(--mark-size);
+  max-height:var(--mark-size);
+  border-radius:13px;
+}
+.cards .ipo-card .company-mark.official-logo,.research-card-heading .company-mark.official-logo{
+  width:var(--mark-size);
+  min-width:var(--mark-size);
+  height:var(--mark-size);
+  max-height:var(--mark-size);
+  padding:5px;
+}
+.ipo-card .official-logo img,.research-card-heading .official-logo img{
+  object-fit:contain;
+  transform:scale(1.1);
+}
+.ipo-card .card-heading{overflow-wrap:anywhere}
+@container (max-width:399px){
+  .cards .ipo-card .company-mark{--mark-size:50px}
+}
+@container (max-width:330px){
+  .cards .ipo-card .company-mark{--mark-size:46px}
+  .ipo-card .card-top,.ipo-card .card-identity{gap:7px}
+}
+@media(max-width:560px){
+  .research-card-heading .company-mark{--mark-size:46px}
+}
+
 /* Open offers use the card width so the watchlist and discovery grid share one layout. */
 .ipo-card.open-ipo-card{
-  container-type:inline-size;
   display:flex;
   flex-direction:column;
   padding:16px 16px 0;
@@ -129,7 +161,6 @@
 }
 @container (max-width:330px){
   .open-card-header .card-identity{gap:7px}
-  .open-card-header .company-mark,.open-card-header .company-mark.official-logo{width:35px;min-width:35px;height:35px;padding:4px}
   .open-card-header .company-title svg{display:none}
   .open-card-header .company-sub{font-size:10px}
   .open-ipo-card .open-summary-grid{margin-inline:0;gap:12px}

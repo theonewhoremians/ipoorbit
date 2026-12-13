@@ -1,0 +1,55 @@
+{
+  "hero-fincorp": {
+    "host": "www.herofincorp.com",
+    "logo": "https://www.herofincorp.com/images/logo.webp"
+  },
+  "boat-imagine-marketing": {
+    "host": "www.boat-lifestyle.com",
+    "logo": "https://www.boat-lifestyle.com/cdn/shop/files/boAt_logo_black_24889e30-925c-4185-a028-9fef497a8e44.svg?v=1732879339"
+  },
+  "pm-cona-industries": {
+    "host": "www.pmcona.in",
+    "logo": "https://www.pmcona.in/images/favicon.ico"
+  },
+  "baanganga-gold-diamond-i": {
+    "host": "www.baangangagold.com",
+    "logo": "https://www.baangangagold.com/public/images/favicon%20and%20footer%20logo.png"
+  },
+  "jsw-one-platforms": {
+    "host": "www.jswonemsme.com",
+    "logo": "https://www.jswonemsme.com/favicon.ico?favicon.30j6ja8khsy2j.ico"
+  },
+  "sagar-defence-engineering": {
+    "host": "www.sagardefence.com",
+    "logo": "https://www.sagardefence.com/icon.png?1da116697aa6f3cf"
+  },
+  "sunil-gold-india": {
+    "host": "www.sunilgold.com"
+  },
+  "steelbuild-infra-projects": {
+    "host": "steelbuildinfra.com",
+    "logo": "https://steelbuildinfra.com/_next/image?url=%2Fimages%2Flogo%2Flogo.png&w=384&q=75"
+  },
+  "nexa-defence-india": {
+    "host": "nexaindia.com",
+    "logo": "https://nexaindia.com/assets/images/nexa%20logo%20new.png"
+  },
+  "mundada-polychem": {
+    "host": "www.mundadapolychem.com",
+    "logo": "https://www.mundadapolychem.com/logo.png?v=2"
+  },
+  "ph1-industries": {
+    "host": "ph1.in"
+  },
+  "k-k-emulsions": {
+    "host": "www.kkemulsions.com",
+    "logo": "https://kkemulsions.com/wp-content/uploads/2024/09/Logo.png"
+  },
+  "vardhman-airport-solutions": {
+    "host": "vardhmanairports.com",
+    "logo": "https://vardhmanairports.com/favicon/1.svg"
+  },
+  "doit-industries": {
+    "host": "doitindustries.com"
+  }
+}

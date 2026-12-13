@@ -1,5 +1,6 @@
 import {load} from 'cheerio';
 import type {IPO} from './ipos';
+import {parseRetailQuote} from './ipo-retail';
 function isoDate(value:string){
  const input=value.replace(/(\d)(st|nd|rd|th)\b/ig,'$1').trim();
  const iso=input.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
@@ -39,7 +40,25 @@ export function parseIPOFeed(html:string,source:string):IPO[]{
  return ipos;
 }
 
-export function parseIPOOfferDetails(html:string):Partial<IPO>{
+function offerLogos($:ReturnType<typeof load>, source:string) {
+ if(!source)return [];
+ const hosts=['ipowatch.in','www.ipowatch.in','www.chittorgarh.net','chittorgarh.net','ipomarket.in','www.ipomarket.in','ipocentral.in','www.ipocentral.in','www.investorgain.com','investorgain.com'];
+ const logos:string[]=[];
+ const heading=$('h1').first().text().toLowerCase();
+ $('img').each((_,img)=>{
+  const el=$(img);
+  const src=el.attr('data-src')||el.attr('src');
+  if(!src||!/\/CompanyLogo\/|\/images\/ipo\/[^/]*logo|\/logos?\//i.test(src))return;
+  const alt=(el.attr('alt')||'').toLowerCase().replace(/\b(?:logo|ipo|sme|limited|ltd)\b/g,' ').trim();
+  const name=alt.split(/[^a-z0-9]+/).filter(word=>word.length>=3);
+  if(!name.length||!name.some(word=>heading.includes(word)))return;
+  const url=providerURL(src,source,hosts);
+  if(url)logos.push(url);
+ });
+ return [...new Set(logos)].slice(0,2);
+}
+
+export function parseIPOOfferDetails(html:string,source=''):Partial<IPO>{
  const $=load(html);
  const amount=(raw:string):number|null=>{
   if(/^\s*(?:nil|none|no\s+(?:fresh\s+)?issue|0+(?:\.0+)?(?:\s*(?:Cr|crores?))?)\s*$/i.test(raw))return 0;
@@ -68,8 +87,7 @@ export function parseIPOOfferDetails(html:string):Partial<IPO>{
  const quotaStart=fullText.search(/Investor Quota/i);
  const quotaEnd=quotaStart<0?-1:fullText.slice(quotaStart+14).search(/Application Lot Sizes/i);
  const quotaText=quotaStart<0?'':fullText.slice(quotaStart,quotaEnd<0?quotaStart+1200:quotaStart+14+quotaEnd);
- const quotaMatch=quotaText.match(/\bRetail(?:\s+(?:Individual\s+)?(?:Investors?|Bidders?))?\b[^\d%]{0,24}(\d{1,3}(?:\.\d+)?)\s*%/i);
- const retailQuotaPercent=quotaMatch?Number(quotaMatch[1]):null;
+ const retail=parseRetailQuote($,size,quotaText);
  let retailSubscriptionFromRow:number|null=null;
  $('tr').each((_,row)=>{
   const cells=$(row).find('td,th');if(cells.length<2)return;
@@ -98,7 +116,7 @@ export function parseIPOOfferDetails(html:string):Partial<IPO>{
  $('h2').filter((_,heading)=>$(heading).text().trim()==='IPO Timeline').parent().find('p').each((_,paragraph)=>{
   if($(paragraph).text().trim()==='Listing')listing=isoDate($(paragraph).next('p').text().split(' · ')[0]);
  });
- return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,retailQuotaPercent,retailSubscription,listing};
+ return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,...retail,logoUrls:offerLogos($,source),retailSubscription,listing};
 }
 
 export function parseIPOIssueTypeFromLabel(label:string,totalSize:number|null):Partial<IPO>{
@@ -140,6 +158,13 @@ export function parseIPOWatchGMP(html:string,source:string):IPOProviderRow[]{
    const url=providerURL(link.attr('href')||'',source,['ipowatch.in','www.ipowatch.in']);if(!name||!url)return;
    rows.push({name,url,offerUrl:url,gmp:providerNumber(cells.eq(gmpIndex).text()),size:null});
   });
+ });
+ // Upcoming SMEs may appear as issuer links outside the main GMP table.
+ $('a.ipo-link-item[href]').each((_,item)=>{
+  const link=$(item),name=link.find('img[alt]').first().attr('alt')?.trim();
+  const url=providerURL(link.attr('href')||'',source,['ipowatch.in','www.ipowatch.in']);
+  if(!name||!url||!url.endsWith('-ipo-details/')||rows.some(row=>row.url===url))return;
+  rows.push({name,url,offerUrl:url,gmp:null,size:null});
  });
  return rows;
 }

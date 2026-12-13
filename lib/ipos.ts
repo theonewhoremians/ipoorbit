@@ -1,7 +1,18 @@
 export type IPOValueEvidence={provider:string;url:string;value:number};
 export type IPOOfferEvidence={provider:string;url:string;issueType:string|null;freshIssue:number|null;ofsIssue:number|null;freshShares:number|null;ofsShares:number|null};
 export type IPOConsensus={agreeing:number;total:number};
-export type IPO = { id:string; name:string; board:string; open:string; close:string; listing?:string; low:number|null; high:number|null; size:number|null; sizeLabel?:string; gmp?:number|null; lot:number|null; sector:string; source:string; retailQuotaSize?:number|null; retailQuotaPercent?:number|null; retailSubscription?:number|null; issueType?:string|null; freshIssue?:number|null; ofsIssue?:number|null; freshShares?:number|null; ofsShares?:number|null; issueDisclosureUrl?:string; issueDisclosureDate?:string; gmpEvidence?:IPOValueEvidence[]; sizeEvidence?:IPOValueEvidence[]; offerEvidence?:IPOOfferEvidence[]; gmpConsensus?:IPOConsensus; sizeConsensus?:IPOConsensus; offerConsensus?:IPOConsensus; freshIssueConsensus?:IPOConsensus; ofsIssueConsensus?:IPOConsensus; freshSharesConsensus?:IPOConsensus; ofsSharesConsensus?:IPOConsensus };
+export type RetailQuote = {
+ retailQuotaSize?:number|null;
+ retailQuotaPercent?:number|null;
+ retailBasis?:'net'|'total';
+ retailBound?:'minimum'|'maximum';
+ retailMethod?:'amount'|'shares'|'quota';
+};
+export type IPO = RetailQuote & {
+ retailSource?:{provider:string;url:string};
+ logoUrls?:string[];
+ id:string; name:string; board:string; open:string; close:string; listing?:string; low:number|null; high:number|null; size:number|null; sizeLabel?:string; gmp?:number|null; lot:number|null; sector:string; source:string; retailSubscription?:number|null; issueType?:string|null; freshIssue?:number|null; ofsIssue?:number|null; freshShares?:number|null; ofsShares?:number|null; issueDisclosureUrl?:string; issueDisclosureDate?:string; gmpEvidence?:IPOValueEvidence[]; sizeEvidence?:IPOValueEvidence[]; offerEvidence?:IPOOfferEvidence[]; gmpConsensus?:IPOConsensus; sizeConsensus?:IPOConsensus; offerConsensus?:IPOConsensus; freshIssueConsensus?:IPOConsensus; ofsIssueConsensus?:IPOConsensus; freshSharesConsensus?:IPOConsensus; ofsSharesConsensus?:IPOConsensus
+};
 const rows: [string,string,string,string,number|null,number|null,number|null,number|null,string][] = [
  ['National Stock Exchange of India','Mainboard','2026-09-17','2026-09-21',1700,1785,22561.57,8,'Financial services'],
  ['Hero Motors','Mainboard','2026-09-16','2026-09-18',79,84,1000,178,'Automotive'],
@@ -26,7 +37,20 @@ export function issueStatus(p:IPO,now=new Date()){const today=new Intl.DateTimeF
 export const gmpLabel=(p:IPO)=>p.gmp==null?'NA':money(p.gmp)+(p.high?` (${p.gmp>0?'+':''}${(p.gmp/p.high*100).toFixed(2)}%)`: "");
 export const gmpTone=(value:number|null|undefined)=>value==null?'gmp-neutral':value>0?'gmp-positive':value<0?'gmp-negative':'gmp-neutral';
 export const sizeLabel=(p:IPO)=>p.sizeLabel||(p.size!=null?money(p.size)+' Cr':p.sizeEvidence?.length===1?'Awaiting another issue-size report':p.sizeEvidence?.length?'Waiting for comparable issue-size figures':'Awaiting issuer disclosure');
-export const retailQuotaLabel=(p:IPO)=>p.retailQuotaSize==null?(p.retailQuotaPercent==null?'Awaiting prospectus':`${p.retailQuotaPercent}% · amount pending`):`₹${p.retailQuotaSize.toFixed(2)} Cr${p.retailQuotaPercent==null?'':` (${p.retailQuotaPercent}%)`}`;
+export function retailPercentLabel(p:RetailQuote) {
+ if(p.retailQuotaPercent==null)return '';
+ const bound=p.retailBound==='minimum'?'≥':p.retailBound==='maximum'?'≤':'';
+ return bound+p.retailQuotaPercent.toLocaleString('en-IN',{maximumFractionDigits:2})+'%'+(p.retailBasis==='net'?' of net issue':'');
+}
+export function retailAmountLabel(p:RetailQuote) {
+ const bound=p.retailBound==='minimum'?'≥':p.retailBound==='maximum'?'≤':'';
+ return p.retailQuotaSize==null?'':bound+'₹'+p.retailQuotaSize.toFixed(2)+' Cr';
+}
+export function retailQuotaLabel(p:RetailQuote) {
+ const amount=retailAmountLabel(p),percent=retailPercentLabel(p);
+ if(!amount)return percent?percent+' · amount pending':'Awaiting prospectus';
+ return percent?amount+' ('+percent+')':amount;
+}
 export const retailSubscriptionLabel=(p:IPO)=>p.retailSubscription==null?(issueStatus(p)==='Open now'?'Awaiting exchange update':'Shown after bidding opens'):`${p.retailSubscription.toFixed(2)}x`;
 const offerAmount=(amount:number|undefined|null,shares:number|undefined|null)=>amount!=null&&(amount>0||shares==null)?(amount===0?'None':`₹${amount.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:3})} Cr`):shares!=null?`${shares.toLocaleString('en-IN')} shares`:'Amount not disclosed';
 export const offerAmountLabel=offerAmount;

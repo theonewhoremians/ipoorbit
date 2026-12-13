@@ -9,6 +9,7 @@ import {
 } from '../../../lib/ipo-feed';
 import {snapshot,snapshotDate,issueStatus,type IPO,type IPOOfferEvidence,type IPOValueEvidence,type IPOConsensus} from '../../../lib/ipos';
 import {applyIPOOfferDisclosure} from '../../../lib/ipo-offer-disclosures';
+import {selectRetailQuote} from '../../../lib/ipo-retail';
 
 export const dynamic='force-dynamic';
 let cache:{at:number;ipos:IPO[];partial?:boolean}|null=null;
@@ -150,7 +151,7 @@ export async function GET(){
   const offerReads:OfferRead[]=[];
   for(let start=0;start<detailTasks.length;start+=16){
    const batch=await Promise.allSettled(detailTasks.slice(start,start+16).map(async task=>{
-    const details=parseIPOOfferDetails(await fetchHTML(task.url,6500));
+    const details=parseIPOOfferDetails(await fetchHTML(task.url,6500),task.url);
     return {...task,details};
    }));
    for(const result of batch)if(result.status==='fulfilled')offerReads.push(result.value);
@@ -164,10 +165,17 @@ export async function GET(){
      size:market.size??p.size,sizeLabel:market.sizeLabel||p.sizeLabel,
      freshIssue:market.freshIssue??p.freshIssue,ofsIssue:market.ofsIssue??p.ofsIssue,
      freshShares:market.freshShares??p.freshShares,ofsShares:market.ofsShares??p.ofsShares,
-     issueType:market.issueType??p.issueType,
-     retailQuotaSize:market.size!=null&&market.retailQuotaPercent!=null?Number((market.size*market.retailQuotaPercent/100).toFixed(2)):p.retailQuotaSize
+     issueType:market.issueType??p.issueType
     });
    }
+   const matched=reads.filter(read=>{
+    if(read.provider==='IPO Market')return true;
+    const row=findProviderRow(p.name,read.provider,providerRows);
+    return row&&nameScore(p.name,row.name)>=0.8;
+   });
+   // A retail allocation always stays paired with its reporting provider.
+   Object.assign(p,selectRetailQuote(matched));
+   p.logoUrls=[...new Set(matched.flatMap(read=>read.details.logoUrls??[]))];
 
    const sourceValues:Array<{provider:'IPO Market'|ProviderName;url:string;gmp:number|null;size:number|null;details:Partial<IPO>}>=[
     {provider:'IPO Market',url:p.source,gmp:p.gmp??null,size:p.size,details:p}

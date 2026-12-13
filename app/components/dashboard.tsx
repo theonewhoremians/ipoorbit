@@ -8,7 +8,7 @@ import Orbit from './orbit';
 import Research from './research';
 import CompanyLogo from './company-logo';
 import IPOCalendar from './ipo-calendar';
-import {snapshot,snapshotDate,money,gmpLabel,sizeLabel,dateLabel,issueStatus,retailQuotaLabel,retailSubscriptionLabel,issueTypeLabel,offerAmountLabel,gmpTone,type IPO,type IPOOfferEvidence} from '../../lib/ipos';
+import {snapshot,snapshotDate,money,gmpLabel,sizeLabel,dateLabel,issueStatus,retailQuotaLabel,retailAmountLabel,retailPercentLabel,retailSubscriptionLabel,issueTypeLabel,offerAmountLabel,gmpTone,type IPO,type IPOOfferEvidence} from '../../lib/ipos';
 type Extra={dates?:Record<string,string>;risks?:string[];about?:string;financials?:{headers:string[];rows:string[][]}[];facts:{label:string;value:string}[];documents:{title:string;url:string}[];error?:string};
 type News={title:string;url:string;publishedAt:string|null;publisher:string};
 const sections = ['Discover','Calendar','Newsroom','AI Research'];
@@ -16,13 +16,14 @@ const views = [...sections, 'Watchlist'];
 const detailTabs = ['Overview','News & updates','Financials & filings','AI research'];
 const filters = ['All IPOs','Upcoming','Open now','Pipeline'];
 
-function Mark({ipo}:{ipo:IPO;index?:number}){return <CompanyLogo id={ipo.id} name={ipo.name} source={ipo.source}/>}
+function Mark({ipo}:{ipo:IPO;index?:number}){return <CompanyLogo id={ipo.id} name={ipo.name} source={ipo.source} logoUrls={ipo.logoUrls}/>}
 function SourceChecks({ipo}:{ipo:IPO}){
  const amount=(value:number)=>'₹'+value.toLocaleString('en-IN',{maximumFractionDigits:3});
  const offers=(e:IPOOfferEvidence)=>[e.issueType,...(e.freshIssue!=null||e.freshShares!=null?['Fresh '+offerAmountLabel(e.freshIssue,e.freshShares)]:[]),...(e.ofsIssue!=null||e.ofsShares!=null?['OFS '+offerAmountLabel(e.ofsIssue,e.ofsShares)]:[])].filter(Boolean).join(' · ');
  const groups=[
   {label:'GMP',rows:(ipo.gmpEvidence||[]).map(e=>({provider:e.provider,url:e.url,value:amount(e.value)}))},
   {label:'Issue size',rows:(ipo.sizeEvidence||[]).map(e=>({provider:e.provider,url:e.url,value:amount(e.value)+' Cr'}))},
+  {label:'Retail issue',rows:ipo.retailSource?[{...ipo.retailSource,value:retailQuotaLabel(ipo)}]:[]},
   {label:'Fresh / OFS',rows:(ipo.offerEvidence||[]).map(e=>({provider:e.provider,url:e.url,value:offers(e)})).filter(e=>e.value)}
  ].filter(group=>group.rows.length);
  if(!groups.length)return null;
@@ -93,7 +94,7 @@ function OpenIPOContent({ipo,index,saved,onToggle,onSelect}:{ipo:IPO;index:numbe
  const freshWidth=offerTotal>0?(ipo.freshIssue||0)/offerTotal*100:0;
  const ofsWidth=offerTotal>0?(ipo.ofsIssue||0)/offerTotal*100:0;
  const hasOfferDetails=ipo.freshIssue!=null||ipo.ofsIssue!=null||ipo.freshShares!=null||ipo.ofsShares!=null;
- const retailPercent=ipo.retailQuotaPercent??(ipo.retailQuotaSize!=null&&ipo.size?ipo.retailQuotaSize/ipo.size*100:null);
+ const retailPercent=ipo.retailQuotaPercent;
  const gmpText=ipo.gmp==null?'NA':`${ipo.gmp>0?'+':ipo.gmp<0?'−':''}${money(Math.abs(ipo.gmp))}`;
  const gmpPercent=ipo.gmp!=null&&ipo.high?`${ipo.gmp>0?'+':ipo.gmp<0?'−':''}${(Math.abs(ipo.gmp)/ipo.high*100).toFixed(2)}%`:null;
  return <>
@@ -128,11 +129,11 @@ function OpenIPOContent({ipo,index,saved,onToggle,onSelect}:{ipo:IPO;index:numbe
    </section>
    <section className="open-summary-card">
     <div className="open-summary-heading"><span>Retail issue · est.</span></div>
-    <strong className="open-summary-value" data-pending={ipo.retailQuotaSize==null}>{ipo.retailQuotaSize!=null?`₹${ipo.retailQuotaSize.toFixed(2)} Cr`:ipo.retailQuotaPercent!=null?'Amount pending':'Awaiting prospectus'}</strong>
+    <strong className="open-summary-value" data-pending={ipo.retailQuotaSize==null}>{retailAmountLabel(ipo)||(retailPercent!=null?'Amount pending':'Awaiting prospectus')}</strong>
     {retailPercent!=null&&<div className="open-retail-track" aria-hidden="true">
      <span style={{width:`${Math.max(0,Math.min(100,retailPercent))}%`}}/>
     </div>}
-    <span className="open-summary-note">{retailPercent!=null?`${retailPercent.toLocaleString('en-IN',{maximumFractionDigits:2})}% of the issue`:'Retail allocation not disclosed'}</span>
+    <span className="open-summary-note">{retailPercent!=null?retailPercentLabel(ipo)+(ipo.retailBasis==='net'?'':' of the issue'):ipo.retailQuotaSize!=null?'Retail allocation':'Retail allocation not disclosed'}</span>
    </section>
   </div>
   <div className="open-card-footer">
