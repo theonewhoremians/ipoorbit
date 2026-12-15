@@ -84,9 +84,9 @@ function offerType(details:Partial<IPO>):string|null{
 }
 
 export async function GET(){
- const active=(items:IPO[])=>items.filter(p=>issueStatus(p)!=='Closed');
+ const tracked=(items:IPO[])=>items.filter(p=>issueStatus(p)!=='Closed');
  const reply=(ipos:IPO[],updatedAt:string,mode:string,message:string)=>Response.json({
-  ipos:active(ipos).map(p=>{
+  ipos:tracked(ipos).map(p=>{
    const disclosed=applyIPOOfferDisclosure(p),disclosureReplacedSize=disclosed.sizeLabel!==p.sizeLabel,hasAverageSize=(p.sizeConsensus?.total??0)>=2;
    const offerValue=(reported:number|null|undefined,official:number|null|undefined,stats?:IPOConsensus)=>official!==reported?official:(stats?.total??0)>=2?reported:null;
    return {
@@ -111,6 +111,17 @@ export async function GET(){
 
  if(cache&&Date.now()-cache.at<(cache.partial?30000:300000))return reply(cache.ipos,new Date(cache.at).toISOString(),cache.partial?'partial':'refreshed',cache.partial?'Partial live feed · retrying for missing source':'Auto-updates every 5 minutes · cross-checking provider figures');
 
+ // The open feed drops closed offers. Monthly calendars retain their full schedules,
+ // including IPOs that opened in the previous month and have not listed yet.
+ const now=new Date();
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(now);
+ const [year,month]=today.split('-').map(Number);
+ const calendars=Promise.allSettled([0,1].map(async offset=>{
+  const first=new Date(Date.UTC(year,month-1-offset,1));
+  const slug=first.toLocaleDateString('en-US',{timeZone:'UTC',month:'long'}).toLowerCase()+'-'+first.getUTCFullYear();
+  const source='https://www.ipomarket.in/ipo-calendar/'+slug;
+  return parseIPOFeed(await fetchHTML(source,8500),source);
+ }));
  const feedRequests=Promise.allSettled(['upcoming','open'].map(async kind=>{
   const source='https://www.ipomarket.in/ipo/'+kind;
   const html=await fetchHTML(source,12000);
@@ -120,18 +131,31 @@ export async function GET(){
   const html=await fetchHTML(source.url,9000);
   return source.parse(html,source.url).map(row=>({...row,provider:source.provider}));
  }));
- const [results,providerResults]=await Promise.all([feedRequests,providerRequests]);
+ const [results,providerResults,calendarResults]=await Promise.all([feedRequests,providerRequests,calendars]);
  const successful=results.filter((result):result is PromiseFulfilledResult<IPO[]>=>result.status==='fulfilled');
  const providerRows=providerResults.filter((result):result is PromiseFulfilledResult<ProviderRow[]>=>result.status==='fulfilled').flatMap(result=>result.value);
 
- if(successful.length>0){
+ const calendarRows=calendarResults.flatMap(result=>result.status==='fulfilled'?result.value:[]);
+ if(successful.length>0||calendarRows.length>0){
   const records=new Map<string,IPO>((successful.length===2?[]:(cache?.ipos??[])).map(p=>[p.id,p]));
   for(const p of successful.flatMap(result=>result.value)){
    const old=records.get(p.id);
    if(old?.open&&!p.open)continue;
    records.set(p.id,old?{...old,...p,size:p.size??old.size,sizeLabel:p.sizeLabel||old.sizeLabel,lot:p.lot??old.lot}:p);
   }
-  const items=active([...records.values()]);
+  const bySource=new Map([...records.values()].map(p=>[p.source,p]));
+  for(const row of calendarRows){
+   if(!row.open||!row.close||!row.listing||row.listing<=today||row.open>row.close||row.close>=row.listing)continue;
+   const current=bySource.get(row.source)??records.get(row.id);
+   if(current?.open){
+    if(row.close===current.close)current.listing??=row.listing;
+    continue;
+   }
+   if(row.close<today)records.set(row.id,row);
+  }
+  // A same-day close may have a status flag before the listing date is fetched.
+  const items=[...records.values()].filter(p=>issueStatus(p,now)!=='Closed'||
+   (p.marketStatus!=='Listed'&&!p.listing&&p.close===today));
   for(const p of items)Object.assign(p,parseIPOIssueTypeFromLabel(p.sizeLabel||'',p.size));
 
   const detailTasks:Array<{id:string;provider:'IPO Market'|ProviderName;url:string}>=[];
@@ -162,6 +186,7 @@ export async function GET(){
    const market=reads.find(read=>read.provider==='IPO Market')?.details;
    if(market){
     Object.assign(p,market,{
+     listing:market.listing??p.listing,gmp:p.gmp??market.gmp,
      size:market.size??p.size,sizeLabel:market.sizeLabel||p.sizeLabel,
      freshIssue:market.freshIssue??p.freshIssue,ofsIssue:market.ofsIssue??p.ofsIssue,
      freshShares:market.freshShares??p.freshShares,ofsShares:market.ofsShares??p.ofsShares,
@@ -218,7 +243,7 @@ export async function GET(){
    p.freshSharesConsensus=freshSharesResult.stats;p.ofsSharesConsensus=ofsSharesResult.stats;
   }
 
-  const partial=successful.length<2;
+  const partial=successful.length<2||calendarResults.some(result=>result.status==='rejected');
   cache={at:Date.now(),ipos:items,partial};
   return reply(cache.ipos,new Date(cache.at).toISOString(),partial?'partial':'refreshed',partial?'Showing cross-checked data from available sources · retrying missing feeds':'Auto-updates every 5 minutes · values use available source consensus');
  }

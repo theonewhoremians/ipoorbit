@@ -26,6 +26,8 @@
 }
 .orbit-select[data-state=open] .orbit-chevron{color:var(--accent);transform:rotate(180deg)}
 .filter-row .orbit-select{margin-left:auto;min-height:36px;min-width:160px}
+.past-board-status{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:550;color:#e7d6ca}
+.past-board-status svg{color:var(--accent)}
 .research-controls{flex-wrap:wrap}
 .research-controls .orbit-select{min-width:206px}
 .orbit-menu{
@@ -48,6 +50,7 @@
 .orbit-option[data-state=checked]{background:#392b22;color:#ffc59e}
 .orbit-option[data-highlighted][data-state=checked]{background:#483428}
 @media (max-width:560px){
+  .past-board-status{font-size:12px;min-height:36px}
   .orbit-select{min-width:0;padding:0 9px;gap:6px;font-size:12px}
   .filter-row .orbit-select{min-width:144px}
   .orbit-option{min-height:42px}

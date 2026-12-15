@@ -11,6 +11,7 @@ export type RetailQuote = {
 export type IPO = RetailQuote & {
  retailSource?:{provider:string;url:string};
  logoUrls?:string[];
+ marketStatus?:'Closed'|'Listed';
  id:string; name:string; board:string; open:string; close:string; listing?:string; low:number|null; high:number|null; size:number|null; sizeLabel?:string; gmp?:number|null; lot:number|null; sector:string; source:string; retailSubscription?:number|null; issueType?:string|null; freshIssue?:number|null; ofsIssue?:number|null; freshShares?:number|null; ofsShares?:number|null; issueDisclosureUrl?:string; issueDisclosureDate?:string; gmpEvidence?:IPOValueEvidence[]; sizeEvidence?:IPOValueEvidence[]; offerEvidence?:IPOOfferEvidence[]; gmpConsensus?:IPOConsensus; sizeConsensus?:IPOConsensus; offerConsensus?:IPOConsensus; freshIssueConsensus?:IPOConsensus; ofsIssueConsensus?:IPOConsensus; freshSharesConsensus?:IPOConsensus; ofsSharesConsensus?:IPOConsensus
 };
 const rows: [string,string,string,string,number|null,number|null,number|null,number|null,string][] = [
@@ -32,7 +33,24 @@ export const snapshot: IPO[] = rows.map(([name,board,open,close,low,high,size,lo
 export const snapshotDate='2026-09-15T10:00:00.000Z';
 export const money=(n:number|null)=>n===null?'To be announced':'₹'+n.toLocaleString('en-IN');
 export const dateLabel=(s:string)=>s?new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}):'To be announced';
-export function issueStatus(p:IPO,now=new Date()){const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(now);if(p.close&&today>p.close)return 'Closed';if(!p.open)return 'Pipeline';return today<p.open?'Upcoming':'Open now';}
+const indiaDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'});
+export function issueStatus(p:IPO, now=new Date()){
+ const today=indiaDate.format(now);
+ if(p.marketStatus==='Listed'||(p.listing&&p.listing<=today))return 'Closed';
+ if(p.close&&(p.close<today||(p.close===today&&p.marketStatus==='Closed'))){
+  return p.listing&&p.listing>today?'Awaiting listing':'Closed';
+ }
+ if(!p.open)return 'Pipeline';
+ return today<p.open?'Upcoming':'Open now';
+}
+
+export const pastBoard='Past Board';
+export function matchesBoard(p:IPO,board:string,filter:string,now=new Date()){
+ const status=issueStatus(p,now);
+ if(board===pastBoard)return status==='Awaiting listing';
+ return status!=='Awaiting listing'&&status!=='Closed'&&
+  (board==='All boards'||p.board===board)&&(filter==='All IPOs'||filter===status);
+}
 
 export const gmpLabel=(p:IPO)=>p.gmp==null?'NA':money(p.gmp)+(p.high?` (${p.gmp>0?'+':''}${(p.gmp/p.high*100).toFixed(2)}%)`: "");
 export const gmpTone=(value:number|null|undefined)=>value==null?'gmp-neutral':value>0?'gmp-positive':value<0?'gmp-negative':'gmp-neutral';
@@ -51,7 +69,7 @@ export function retailQuotaLabel(p:RetailQuote) {
  if(!amount)return percent?percent+' · amount pending':'Awaiting prospectus';
  return percent?amount+' ('+percent+')':amount;
 }
-export const retailSubscriptionLabel=(p:IPO)=>p.retailSubscription==null?(issueStatus(p)==='Open now'?'Awaiting exchange update':'Shown after bidding opens'):`${p.retailSubscription.toFixed(2)}x`;
+export const retailSubscriptionLabel=(p:IPO)=>p.retailSubscription==null?(issueStatus(p)==='Awaiting listing'?'Not reported':issueStatus(p)==='Open now'?'Awaiting exchange update':'Shown after bidding opens'):`${p.retailSubscription.toFixed(2)}x`;
 const offerAmount=(amount:number|undefined|null,shares:number|undefined|null)=>amount!=null&&(amount>0||shares==null)?(amount===0?'None':`₹${amount.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:3})} Cr`):shares!=null?`${shares.toLocaleString('en-IN')} shares`:'Amount not disclosed';
 export const offerAmountLabel=offerAmount;
 export const issueTypeLabel=(p:IPO)=>{
