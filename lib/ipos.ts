@@ -9,6 +9,7 @@ export type RetailQuote = {
  retailMethod?:'amount'|'shares'|'quota';
 };
 export type IPO = RetailQuote & {
+ issuerCin?:string;
  retailSource?:{provider:string;url:string};
  logoUrls?:string[];
  marketStatus?:'Closed'|'Listed';

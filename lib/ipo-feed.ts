@@ -1,6 +1,7 @@
 import {load} from 'cheerio';
 import type {IPO} from './ipos';
 import {parseRetailQuote} from './ipo-retail';
+import {parseGmpAmount} from './ipo-gmp';
 function isoDate(value:string){
  const input=value.replace(/(\d)(st|nd|rd|th)\b/ig,'$1').trim();
  const iso=input.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
@@ -21,7 +22,7 @@ export function parseIPOFeed(html:string,source:string):IPO[]{
   const headers=$(table).find('thead th').map((_,h)=>$(h).text().trim()).get();
   if(!headers.includes('Company'))return;
   const col=(pattern:RegExp)=>headers.findIndex(h=>pattern.test(h));
-  const oi=col(/^Open(?: Date)?$/),ci=col(/^Close(?: Date)?$/),pi=col(/^Price(?: Band)?$/),si=col(/^Issue Size/),li=col(/^Lot(?: Size)?$/),gi=col(/GMP/);
+  const oi=col(/^Open(?: Date)?$/),ci=col(/^Close(?: Date)?$/),pi=col(/^Price(?: Band)?$/),si=col(/^Issue Size/),li=col(/^Lot(?: Size)?$/),gi=col(/^GMP(?: \(₹\))?$/i);
   const listingCol=col(/^Listing Date$/),statusCol=col(/^Status$/);
   if(source.includes('/ipo-calendar/')&&(oi<0||ci<0||listingCol<0))return;
   if(source.endsWith('/open')&&oi<0)return;
@@ -41,7 +42,7 @@ export function parseIPOFeed(html:string,source:string):IPO[]{
     id:canonical.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''),name:canonical,board,
     open:isoDate(value(oi))||'',close:isoDate(value(ci))||'',listing:isoDate(value(listingCol)),marketStatus,
     low:prices?Number(prices[0]):null,high:prices?Number(prices[1]||prices[0]):null,
-    size:number(value(si)),sizeLabel:value(si)||undefined,gmp:number(value(gi)),lot:number(value(li)),
+    size:number(value(si)),sizeLabel:value(si)||undefined,gmp:parseGmpAmount(value(gi)),lot:number(value(li)),
     sector:value(col(/^Sector$/))||label.children('span').eq(1).text().trim()||'Industry',source:target
    });
   });
@@ -128,6 +129,8 @@ export function parseIPOOfferDetails(html:string,source=''):Partial<IPO>{
  });
  const market:Partial<IPO>={};
  if(source.startsWith('https://www.ipomarket.in/ipo/')){
+  const cin=$('span').filter((_,s)=>$(s).text().trim()==='CIN:').first().next().text().trim();
+  if(/^[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/.test(cin))market.issuerCin=cin;
   const badges=$('h1').first().parent().find('span').map((_,s)=>$(s).text().trim().toUpperCase()).get();
   if(badges.includes('LISTED'))market.marketStatus='Listed';
   else if(badges.includes('CLOSED'))market.marketStatus='Closed';
@@ -162,7 +165,6 @@ export function parseIPOIssueTypeFromLabel(label:string,totalSize:number|null):P
 
 export type IPOProviderRow={name:string;url:string;offerUrl:string;gmp:number|null;size:number|null};
 const providerURL=(href:string,base:string,hosts:string[])=>{try{const url=new URL(href,base);return url.protocol==='https:'&&hosts.includes(url.hostname)?url.href:null;}catch{return null;}};
-const providerNumber=(value:string)=>{if(/^\s*(?:(?:₹|INR|Rs\.?)\s*)?(?:--|—|-|N\/A|NA)(?:\s|$)/i.test(value))return null;const match=value.replace(/,/g,'').match(/([+-])?\s*₹?\s*(\d+(?:\.\d+)?)/);return match?Number(match[2])*(match[1]==='-'?-1:1):null;};
 const providerCrores=(value:string)=>{const matches=[...value.replace(/,/g,'').matchAll(/(\d+(?:\.\d+)?)\s*(?:Cr\.?|crores?)\b/ig)];return matches.length?Number(matches[matches.length-1][1]):null;};
 const cleanHeader=(value:string)=>value.replace(/[▲▼]/g,'').replace(/\s+/g,' ').trim().toUpperCase();
 
@@ -171,11 +173,12 @@ export function parseIPOWatchGMP(html:string,source:string):IPOProviderRow[]{
  $('table').each((_,table)=>{
   const header=$(table).find('tr').first().find('th,td').map((_,cell)=>cleanHeader($(cell).text())).get();
   const nameIndex=header.findIndex(h=>/^(?:IPO )?NAME$|^COMPANY$/.test(h)),gmpIndex=header.findIndex(h=>/^(?:IPO )?GMP$/.test(h));
-  if(nameIndex<0||gmpIndex<0)return;
+  // Some publishers removed the GMP column but still list offer details.
+  if(nameIndex<0||(gmpIndex<0&&!header.includes('PRICE BAND')))return;
   $(table).find('tr').slice(1).each((_,row)=>{
    const cells=$(row).find('td,th'),link=cells.eq(nameIndex).find('a[href]').first(),name=link.text().trim()||cells.eq(nameIndex).text().trim();
    const url=providerURL(link.attr('href')||'',source,['ipowatch.in','www.ipowatch.in']);if(!name||!url)return;
-   rows.push({name,url,offerUrl:url,gmp:providerNumber(cells.eq(gmpIndex).text()),size:null});
+   rows.push({name,url,offerUrl:url,gmp:gmpIndex<0?null:parseGmpAmount(cells.eq(gmpIndex).text()),size:null});
   });
  });
  // Upcoming SMEs may appear as issuer links outside the main GMP table.
@@ -192,13 +195,13 @@ export function parseInvestorGainGMP(html:string,source:string):IPOProviderRow[]
  const $=load(html),table=$('#reportTable');if(!table.length)return [];
  const header=table.find('thead tr').first().find('th,td').map((_,cell)=>cleanHeader($(cell).text())).get();
  const nameIndex=header.findIndex(h=>h==='NAME'),gmpIndex=header.findIndex(h=>h==='GMP'),sizeIndex=header.findIndex(h=>h==='IPO SIZE');
- if(nameIndex<0||gmpIndex<0)return [];
+ if(nameIndex<0||(gmpIndex<0&&sizeIndex<0))return [];
  const rows:IPOProviderRow[]=[];
  table.find('tbody tr').each((_,row)=>{
   const cells=$(row).find('td,th'),link=cells.eq(nameIndex).find('a[href]').first(),name=link.text().trim();
   const url=providerURL(link.attr('href')||'',source,['investorgain.com','www.investorgain.com']);if(!name||!url)return;
   const offerUrl=providerURL(url.replace('/gmp/','/ipo/'),source,['investorgain.com','www.investorgain.com']);
-  rows.push({name,url,offerUrl:offerUrl||url,gmp:providerNumber(cells.eq(gmpIndex).text()),size:sizeIndex<0?null:providerCrores(cells.eq(sizeIndex).text())});
+  rows.push({name,url,offerUrl:offerUrl||url,gmp:gmpIndex<0?null:parseGmpAmount(cells.eq(gmpIndex).text()),size:sizeIndex<0?null:providerCrores(cells.eq(sizeIndex).text())});
  });
  return rows;
 }
@@ -212,7 +215,7 @@ export function parseIPOCentralGMP(html:string,source:string):IPOProviderRow[]{
   $(table).find('tr').slice(1).each((_,row)=>{
    const cells=$(row).find('td,th'),link=cells.eq(nameIndex).find('a[href]').first(),name=link.text().trim()||cells.eq(nameIndex).text().trim();
    const url=providerURL(link.attr('href')||'',source,['ipocentral.in','www.ipocentral.in']);if(!name||!url)return;
-   rows.push({name,url,offerUrl:url,gmp:providerNumber(cells.eq(gmpIndex).text()),size:null});
+   rows.push({name,url,offerUrl:url,gmp:parseGmpAmount(cells.eq(gmpIndex).text()),size:null});
   });
  });
  return rows;

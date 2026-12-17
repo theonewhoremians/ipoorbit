@@ -10,9 +10,10 @@ import {
 import {snapshot,snapshotDate,issueStatus,type IPO,type IPOOfferEvidence,type IPOValueEvidence,type IPOConsensus} from '../../../lib/ipos';
 import {applyIPOOfferDisclosure} from '../../../lib/ipo-offer-disclosures';
 import {selectRetailQuote} from '../../../lib/ipo-retail';
+import {collectGmpReports,gmpPages,parseGmpPage,type GmpQuote} from '../../../lib/ipo-gmp';
 
 export const dynamic='force-dynamic';
-let cache:{at:number;ipos:IPO[];partial?:boolean}|null=null;
+let cache:{at:number;ipos:IPO[];partial:boolean;retryGmp:boolean}|null=null;
 
 type ProviderName='IPO Watch'|'InvestorGain'|'IPO Central';
 type ProviderRow=IPOProviderRow&{provider:ProviderName};
@@ -109,7 +110,7 @@ export async function GET(){
   updatedAt,mode,message
  },{headers:{'Cache-Control':'no-store'}});
 
- if(cache&&Date.now()-cache.at<(cache.partial?30000:300000))return reply(cache.ipos,new Date(cache.at).toISOString(),cache.partial?'partial':'refreshed',cache.partial?'Partial live feed · retrying for missing source':'Auto-updates every 5 minutes · cross-checking provider figures');
+ if(cache&&Date.now()-cache.at<(cache.partial||cache.retryGmp?30000:300000))return reply(cache.ipos,new Date(cache.at).toISOString(),cache.partial?'partial':'refreshed',cache.partial?'Partial live feed · retrying for missing source':'Auto-updates every 5 minutes · cross-checking provider figures');
 
  // The open feed drops closed offers. Monthly calendars retain their full schedules,
  // including IPOs that opened in the previous month and have not listed yet.
@@ -131,13 +132,18 @@ export async function GET(){
   const html=await fetchHTML(source.url,9000);
   return source.parse(html,source.url).map(row=>({...row,provider:source.provider}));
  }));
- const [results,providerResults,calendarResults]=await Promise.all([feedRequests,providerRequests,calendars]);
+ const quoteRequests=Promise.allSettled((Object.keys(gmpPages) as Array<keyof typeof gmpPages>).map(async provider=>
+  parseGmpPage(provider,await fetchHTML(gmpPages[provider],7000))
+ ));
+ const [results,providerResults,calendarResults,quoteResults]=await Promise.all([feedRequests,providerRequests,calendars,quoteRequests]);
+ const quotes=quoteResults.flatMap(result=>result.status==='fulfilled'?result.value:[]);
  const successful=results.filter((result):result is PromiseFulfilledResult<IPO[]>=>result.status==='fulfilled');
  const providerRows=providerResults.filter((result):result is PromiseFulfilledResult<ProviderRow[]>=>result.status==='fulfilled').flatMap(result=>result.value);
 
  const calendarRows=calendarResults.flatMap(result=>result.status==='fulfilled'?result.value:[]);
  if(successful.length>0||calendarRows.length>0){
-  const records=new Map<string,IPO>((successful.length===2?[]:(cache?.ipos??[])).map(p=>[p.id,p]));
+  // Reuse schedules on a partial refresh, never count a cached consensus as a fresh IPO Market quote.
+  const records=new Map<string,IPO>((successful.length===2?[]:(cache?.ipos??[])).map(p=>[p.id,{...p,gmp:null}]));
   for(const p of successful.flatMap(result=>result.value)){
    const old=records.get(p.id);
    if(old?.open&&!p.open)continue;
@@ -202,16 +208,19 @@ export async function GET(){
    Object.assign(p,selectRetailQuote(matched));
    p.logoUrls=[...new Set(matched.flatMap(read=>read.details.logoUrls??[]))];
 
-   const sourceValues:Array<{provider:'IPO Market'|ProviderName;url:string;gmp:number|null;size:number|null;details:Partial<IPO>}>=[
-    {provider:'IPO Market',url:p.source,gmp:p.gmp??null,size:p.size,details:p}
+   const gmpQuotes:GmpQuote[]=[...quotes];
+   if(p.gmp!=null)gmpQuotes.push({provider:'IPO Market',name:p.name,url:p.source,value:p.gmp});
+   const sourceValues:Array<{provider:'IPO Market'|ProviderName;url:string;size:number|null;details:Partial<IPO>}>=[
+    {provider:'IPO Market',url:p.source,size:p.size,details:p}
    ];
    for(const provider of providers){
     const row=findProviderRow(p.name,provider,providerRows);
     if(!row)continue;
     const read=reads.find(item=>item.provider===provider);
-    sourceValues.push({provider,url:read?.url||row.offerUrl||row.url,gmp:row.gmp,size:read?.details.size??row.size,details:read?.details||{}});
+    if(row.gmp!=null)gmpQuotes.push({provider,name:row.name,url:row.url,value:row.gmp});
+    sourceValues.push({provider,url:read?.url||row.offerUrl||row.url,size:read?.details.size??row.size,details:read?.details||{}});
    }
-   const gmpEvidence:IPOValueEvidence[]=sourceValues.filter(source=>source.gmp!=null&&Number.isFinite(source.gmp)).map(source=>({provider:source.provider,url:source.url,value:source.gmp!}));
+   const gmpEvidence=collectGmpReports(p,gmpQuotes);
    const sizeEvidence:IPOValueEvidence[]=sourceValues.filter(source=>source.size!=null&&Number.isFinite(source.size)).map(source=>({provider:source.provider,url:source.url,value:source.size!}));
    const offerEvidence:IPOOfferEvidence[]=sourceValues.map(source=>{
     const details=source.details;
@@ -232,7 +241,8 @@ export async function GET(){
    const offerAgreeing=Math.max(offerTypeResult.stats.agreeing,freshResult.stats.agreeing,ofsResult.stats.agreeing,freshSharesResult.stats.agreeing,ofsSharesResult.stats.agreeing);
    const offerTotal=Math.max(offerTypeResult.stats.total,offerEvidence.length);
 
-   p.gmpEvidence=gmpEvidence;p.gmpConsensus=gmpResult.stats;p.gmp=gmpResult.value;
+   p.gmpEvidence=gmpEvidence;p.gmpConsensus=gmpResult.stats;
+   p.gmp=gmpResult.value==null?null:Number(gmpResult.value.toFixed(2));
    p.sizeEvidence=sizeEvidence;p.sizeConsensus=sizeResult.stats;p.size=sizeResult.value;
    p.sizeLabel=sizeResult.value!=null?amountLabel(sizeResult.value):sizeEvidence.length>1?'Waiting for comparable issue-size figures':sizeEvidence.length===1?'Awaiting another issue-size report':undefined;
    p.offerEvidence=offerEvidence;p.offerConsensus={agreeing:offerAgreeing,total:offerTotal};
@@ -243,8 +253,18 @@ export async function GET(){
    p.freshSharesConsensus=freshSharesResult.stats;p.ofsSharesConsensus=ofsSharesResult.stats;
   }
 
+  // A directory may retain a placeholder alongside the full record for the same offer.
+  const offers=new Map<string,IPO>();
+  const quality=(item:IPO)=>Number(item.gmp!=null)*2+Number(item.lot!=null);
+  for(const p of items){
+   const key=p.issuerCin&&p.open&&p.close?[p.issuerCin,p.open,p.close].join('|'):p.id;
+   const existing=offers.get(key);
+   if(!existing||quality(p)>quality(existing))offers.set(key,p);
+  }
   const partial=successful.length<2||calendarResults.some(result=>result.status==='rejected');
-  cache={at:Date.now(),ipos:items,partial};
+  const ipos=[...offers.values()];
+  const retryGmp=ipos.some(p=>p.open&&p.gmp==null)&&quoteResults.some(r=>r.status==='rejected'||!r.value.length);
+  cache={at:Date.now(),ipos,partial,retryGmp};
   return reply(cache.ipos,new Date(cache.at).toISOString(),partial?'partial':'refreshed',partial?'Showing cross-checked data from available sources · retrying missing feeds':'Auto-updates every 5 minutes · values use available source consensus');
  }
 
