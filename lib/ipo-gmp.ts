@@ -69,7 +69,7 @@ export function parseGmpPage(provider:Provider,html:string):GmpQuote[] {
  return quotes;
 }
 
-const issuerKey=(name:string)=>name.toLowerCase().replace(/&/g,' and ')
+export const issuerKey=(name:string)=>name.toLowerCase().replace(/&/g,' and ')
  .replace(/\b(?:ipo|sme|limited|ltd|pvt|private)\b/g,' ')
  .replace(/[^a-z0-9]+/g,' ').trim().replace(/\binvit trust invit$/,'invit trust');
 

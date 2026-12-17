@@ -1,7 +1,8 @@
 import {load} from 'cheerio';
-import type {IPO} from './ipos';
+import type {IPO,CompanySupplement} from './ipos';
 import {parseRetailQuote} from './ipo-retail';
 import {parseGmpAmount} from './ipo-gmp';
+import {clean,priceBand} from './ipo-terms';
 function isoDate(value:string){
  const input=value.replace(/(\d)(st|nd|rd|th)\b/ig,'$1').trim();
  const iso=input.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
@@ -69,8 +70,38 @@ function offerLogos($:ReturnType<typeof load>, source:string) {
  return [...new Set(logos)].slice(0,2);
 }
 
+function companySupplement($:ReturnType<typeof load>,source:string):CompanySupplement{
+ const headings=$('h2,h3');
+ const aboutHeading=headings.filter((_,e)=>/^About (?:Company|.+ Limited)$/i.test(clean($(e).text()))).first();
+ const section=aboutHeading.closest('section').length?aboutHeading.closest('section'):aboutHeading.parent().parent();
+ const about=clean(section.find('p').first().text()).slice(0,500);
+ const risks=headings.filter((_,h)=>/^Risks$/i.test(clean($(h).text()))).first().parent().find('li')
+  .map((_,li)=>clean($(li).text()).slice(0,400)).get().slice(0,5);
+ const documents:NonNullable<CompanySupplement['documents']>=[];
+ $('a[href]').each((_,e)=>{
+  const link=$(e),raw=link.attr('href')||'';
+  const label=clean(link.closest('tr').children().first().text()||link.text());
+  if(!/^(?:red herring prospectus|draft red herring prospectus|(?:U?D)?RHP|final prospectus|offer document)\b/i.test(label))return;
+  try{
+   const target=new URL(raw,source);
+   if(target.protocol!=='https:'||target.username||target.password||!/(?:\.pdf$|\.zip$|\/filings\/)/i.test(target.pathname))return;
+   if(!documents.some(d=>d.url===target.href))documents.push({title:label.replace(/↗/g,'').trim().slice(0,75),url:target.href});
+  }catch{}
+ });
+ const financials:NonNullable<CompanySupplement['financials']>=[];
+ $('table').each((_,table)=>{
+  const rows=$(table).find('tr').map((_,r)=>[$(r).children('td,th').map((_,e)=>clean($(e).text())).get()]).get() as string[][];
+  const [headers,...data]=rows;
+  if(!headers||!/^period ended$/i.test(headers[0])||headers.length<3||!data.some(r=>/total income|profit after tax/i.test(r[0])))return;
+  if(!/₹\s*(?:in\s*)?crore/i.test($(table).parent().parent().text()))return;
+  financials.push({headers:['₹ crore',...headers.slice(1)],rows:data.filter(r=>r.length===headers.length)});
+ });
+ return {about:about.length>30?about:undefined,risks,financials,documents:documents.slice(0,6)};
+}
+
 export function parseIPOOfferDetails(html:string,source=''):Partial<IPO>{
  const $=load(html);
+ $('script,style,noscript').remove();
  const amount=(raw:string):number|null=>{
   if(/^\s*(?:nil|none|no\s+(?:fresh\s+)?issue|0+(?:\.0+)?(?:\s*(?:Cr|crores?))?)\s*$/i.test(raw))return 0;
   const match=raw.replace(/,/g,'').match(/(?:₹|Rs\.?\s*)?(\d+(?:\.\d+)?)\s*(Cr\.?|crores?|lakhs?|lacs?)/i);
@@ -85,27 +116,70 @@ export function parseIPOOfferDetails(html:string,source=''):Partial<IPO>{
  };
  let size:number|null=null,freshIssue:number|null=null,ofsIssue:number|null=null,freshShares:number|null=null,ofsShares:number|null=null;
  let sizeLabel:string|undefined;
- let saleType:string|null=null;
+ let saleType:string|null=null,marketMaker:number|null=null;
+ const terms:Partial<IPO>={};
+ const field=(key:string,value:string)=>{
+  if(/^(?:Price Band|Issue Price|Offer Price)$/i.test(key))Object.assign(terms,priceBand(value));
+  if(/^Lot Size$/i.test(key)){
+   const lot=value.replace(/,/g,'').match(/^(\d+)\s*(?:shares?|units?)?$/i);
+   if(lot&&Number(lot[1])>0)terms.lot=Number(lot[1]);
+  }
+  if(/^(?:IPO Date|IPO Dates)$/i.test(key)){
+   const [from,to]=value.split(/\s+(?:to|–|-)\s+/i);
+   if(from&&to&&isoDate(from)&&isoDate(to)){terms.open=isoDate(from);terms.close=isoDate(to)}
+  }
+  const date=isoDate(value);
+  if(date){
+   if(/^(?:IPO Opens|Issue Opens|Open Date)$/i.test(key))terms.open=date;
+   if(/^(?:IPO Closes|Issue Closes|Close Date)$/i.test(key))terms.close=date;
+   if(/^(?:Listing Date|Listing|Listing on .+)$/i.test(key))terms.listing=date;
+   if(/^(?:Basis of Allotment|Allotment|Allotment Date)$/i.test(key))terms.allotment=date;
+  }
+  if(/^sector$/i.test(key)&&value&&value.length<65)terms.sector=value;
+ };
+ $('dt').each((_,el)=>{
+  const key=clean($(el).text()),dd=$(el).next('dd'),value=clean(dd.text());
+  if(key.length>40||value.length>110)return;
+  field(key,dd.find('time').attr('datetime')||value);
+  if(/^(?:Total )?Issue Size$/i.test(key))size=amount(value)??size;
+  if(/^Fresh Issue$/i.test(key)){freshIssue=amount(value);freshShares=shareCount(value)}
+  if(/^Offer for Sale$/i.test(key)){ofsIssue=amount(value);ofsShares=shareCount(value)}
+ });
+ $('.tl-title').each((_,el)=>field(clean($(el).text()),clean($(el).next('.tl-date').text())));
+ const sector=clean($('.ipo-acc-sub').filter((_,el)=>/^\s*sector\s*-/i.test($(el).text())).first().find('.ipo-acc-chip-val').text());
+ if(sector)field('Sector',sector);
  $('tr').each((_,row)=>{
   const cells=$(row).find('td,th');if(cells.length!==2)return;
   const key=cells.eq(0).text().replace(/\([^)]*\)/g,' ').replace(/\s+/g,' ').trim(),value=cells.eq(1).text().trim(),parsed=amount(value),shares=shareCount(value);
+  field(key,value);
+  if(/^Reserved for Market Maker$/i.test(key))marketMaker=parsed;
   if(/^(?:(?:Total )?Issue Size|Total IPO Size)(?: in .*)?$/i.test(key)&&parsed!=null){size=parsed;sizeLabel=value;}
   else if(/^Fresh Issue(?: Size)?(?: in .*)?$/i.test(key)){freshIssue=parsed;freshShares=shares;}
   else if(/^(?:OFS|Offer for Sale)(?: Size)?(?: in .*)?$/i.test(key)){ofsIssue=parsed;ofsShares=shares;}
-  else if(/^Sale Type$/i.test(key)){saleType=/\bOFS|offer for sale\b/i.test(value)?'OFS':/\bfresh\b/i.test(value)?'Fresh issue':null;}
+  else if(/^Sale Type$/i.test(key)){saleType=/\bOFS|offer for sale\b/i.test(value)?(/\bfresh\b/i.test(value)?'Hybrid':'OFS'):/\bfresh\b/i.test(value)?'Fresh issue':null;}
  });
+ // Some SME pages give fresh proceeds excluding the market-maker reservation.
+ // Do not compare that net figure with a gross issue component.
+ if(marketMaker&&size&&freshIssue&&Math.abs(size-freshIssue-(ofsIssue??0)-marketMaker)<0.03){
+  freshIssue=null;
+  saleType=ofsIssue?'Hybrid':'Fresh issue';
+ }
  const fullText=$('body').text().replace(/\s+/g,' ').trim();
  const quotaStart=fullText.search(/Investor Quota/i);
  const quotaEnd=quotaStart<0?-1:fullText.slice(quotaStart+14).search(/Application Lot Sizes/i);
  const quotaText=quotaStart<0?'':fullText.slice(quotaStart,quotaEnd<0?quotaStart+1200:quotaStart+14+quotaEnd);
- const retail=parseRetailQuote($,size,quotaText);
+ const retail=parseRetailQuote($,size,quotaText,terms.high);
  let retailSubscriptionFromRow:number|null=null;
  $('tr').each((_,row)=>{
   const cells=$(row).find('td,th');if(cells.length<2)return;
   const category=cells.eq(0).text().replace(/\s+/g,' ').trim();
   if(!/^Retail(?:\s+(?:Individual\s+)?(?:Investors?|Bidders?))?(?:\s*\([^)]*\))?$/i.test(category))return;
-  const match=cells.eq(1).text().trim().match(/(\d+(?:\.\d+)?)\s*x\b/i);
-  if(match)retailSubscriptionFromRow=Number(match[1]);
+  const headers=$(row).closest('table').find('tr').first().children('td,th');
+  if(!/Day\s*\d|Subscribed|Subscription/i.test(headers.text()))return;
+  for(let col=cells.length-1;col>0;col--){
+   const match=cells.eq(col).text().trim().match(/^(\d+(?:\.\d+)?)\s*[x×]$/i);
+   if(match){retailSubscriptionFromRow=Number(match[1]);break}
+  }
  });
  const subStart=fullText.search(/Subscription Status/i);
  const subTail=subStart<0?'':fullText.slice(subStart+18);
@@ -123,9 +197,8 @@ export function parseIPOOfferDetails(html:string,source=''):Partial<IPO>{
  }else if(saleType)issueType=saleType;
  else if(hasFresh&&!hasOfs&&freshIssue!=null&&size!=null&&Math.abs(freshIssue-size)<=Math.max(0.03,size*0.003))issueType='Fresh issue';
  else if(hasOfs&&!hasFresh&&ofsIssue!=null&&size!=null&&Math.abs(ofsIssue-size)<=Math.max(0.03,size*0.003))issueType='OFS';
- let listing:string|undefined;
  $('h2').filter((_,heading)=>$(heading).text().trim()==='IPO Timeline').parent().find('p').each((_,paragraph)=>{
-  if($(paragraph).text().trim()==='Listing')listing=isoDate($(paragraph).next('p').text().split(' · ')[0]);
+  field($(paragraph).text().trim(),$(paragraph).next('p').text().split(' · ')[0]);
  });
  const market:Partial<IPO>={};
  if(source.startsWith('https://www.ipomarket.in/ipo/')){
@@ -138,7 +211,8 @@ export function parseIPOOfferDetails(html:string,source=''):Partial<IPO>{
   const latest=trend.replace(/,/g,'').match(/Latest:\s*([−-]?)\s*₹\s*([−-]?)\s*(\d+(?:\.\d+)?)/i);
   if(latest)market.gmp=Number(latest[3])*(latest[1]||latest[2]?-1:1);
  }
- return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,...retail,logoUrls:offerLogos($,source),retailSubscription,listing,...market};
+ const supplement=source.startsWith('https://www.ipomarket.in/')?undefined:companySupplement($,source);
+ return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,...retail,logoUrls:offerLogos($,source),retailSubscription,...terms,...market,supplement};
 }
 
 export function parseIPOIssueTypeFromLabel(label:string,totalSize:number|null):Partial<IPO>{

@@ -16,8 +16,17 @@ function limit(text:string):RetailQuote['retailBound'] {
 }
 
 // Keep every calculation inside one provider's offer page, before size consensus.
-export function parseRetailQuote($:CheerioAPI,size:number|null,quotaText:string):RetailQuote {
- let cap:number|null=null,shares:number|null=null,amount:number|null=null,netSize:number|null=null;
+export function parseRetailQuote($:CheerioAPI,size:number|null,quotaText:string,price?:number|null):RetailQuote {
+ // Trust offerings can reserve a single non-institutional category, including individuals.
+ if(/\b(?:InvIT|REIT)\b/i.test($('h1').first().text())){
+  const nii=$('tr').filter((_,r)=>/^(?:NII|Non-institutional investors?)$/i.test(clean($(r).children().first().text())))
+   .filter((_,r)=>!/retail/i.test($(r).closest('table').text())).first();
+  const text=clean(nii.children().eq(1).text());
+  const pct=percent(text);
+  if(pct!=null)return {allocationCategory:'Non-institutional',retailQuotaPercent:pct,retailBasis:/net/i.test(text)?'net':'total',retailBound:limit(text),retailMethod:'quota'};
+  return {};
+ }
+ let cap:number|null=price??null,shares:number|null=null,amount:number|null=null,netSize:number|null=null;
  let totalPercent:number|null=null,netPercent:number|null=null;
  let quota=quotaText.match(/\bRetail(?:\s+(?:Individual\s+)?(?:Investors?|Bidders?))?\b[^\d%]{0,24}\d{1,3}(?:\.\d+)?\s*%/i)?.[0]||'';
  const crores=(value:string)=>{
@@ -36,7 +45,7 @@ export function parseRetailQuote($:CheerioAPI,size:number|null,quotaText:string)
   }
   if(!isRetail.test(name))return;
   const headers=$(tr).closest('table').find('tr').first().children('th,td').map((_,cell)=>clean($(cell).text())).get();
-  if(headers.some(h=>/subscription|\blots?\b|applications?|bids received|times subscribed/i.test(h)))return;
+  if(headers.some(h=>/subscri|\blots?\b|applications?|bids received|times subscribed/i.test(h)))return;
   const col=(re:RegExp)=>cells[headers.findIndex(h=>re.test(h))]||'';
   const total=col(/(?:%|percent).*total (?:issue|offer)/i);
   const net=col(/(?:%|percent).*net (?:issue|offer)/i);
@@ -86,12 +95,17 @@ export function selectRetailQuote(reports:Report[]) {
  };
  const candidates=reports.filter(r=>r.details.retailQuotaSize!=null||r.details.retailQuotaPercent!=null);
  // Prefer a corroborated amount in a tie. Never combine two providers' figures.
- const agreement=(r:Report)=>candidates.filter(other=>r.details.retailQuotaSize!=null&&other.details.retailQuotaSize===r.details.retailQuotaSize).length;
- const best=candidates.sort((a,b)=>quality(b)-quality(a)||agreement(b)-agreement(a))[0];
+ const agreement=(r:Report)=>candidates.filter(({details:q})=>{
+  const d=r.details;
+  if(d.retailQuotaSize!=null&&q.retailQuotaSize!=null)return Math.abs(q.retailQuotaSize-d.retailQuotaSize)<=0.02;
+  return d.retailQuotaPercent!=null&&q.retailQuotaPercent===d.retailQuotaPercent&&q.retailBasis===d.retailBasis;
+ }).length;
+ const best=candidates.sort((a,b)=>quality(b)-quality(a)||agreement(b)-agreement(a)||Number(!!b.details.retailBound)-Number(!!a.details.retailBound))[0];
  const q=best?.details;
  return {
   retailQuotaSize:q?.retailQuotaSize??null,retailQuotaPercent:q?.retailQuotaPercent??null,
   retailBasis:q?.retailBasis,retailMethod:q?.retailMethod,retailBound:q?.retailBound,
+  allocationCategory:q?.allocationCategory,
   retailSource:best?{provider:best.provider,url:best.url}:undefined
  };
 }

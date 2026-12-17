@@ -2,6 +2,7 @@ import type {IPO} from './ipos';
 
 type OfferDisclosure = {
  totalSize:number|null;
+ sector?:string;
  freshIssue?:number;
  ofsIssue?:number;
  freshShares?:number;
@@ -29,7 +30,7 @@ const disclosures:Record<string,OfferDisclosure>={
  'm-p-steel-india':{totalSize:null,freshIssue:95,ofsShares:2307290,issueType:'Hybrid',issueDisclosureDate:'2026-08-25',issueDisclosureUrl:'https://www.sebi.gov.in/filings/public-issues/aug-2026/m-p-steel-india-limited-drhp_103990.html'},
  'avaada-electro':{totalSize:7600,freshIssue:1600,ofsIssue:6000,issueType:'Hybrid',issueDisclosureDate:'2026-08-26',issueDisclosureUrl:'https://avaadaelectro.com/investors-relations/'},
  'atomberg-technologies':{totalSize:null,freshIssue:450,ofsShares:76542051,issueType:'Hybrid',issueDisclosureDate:'2026-08-21',issueDisclosureUrl:'https://www.bseindia.com/corporates/download/325308/IPO%20Prior/2DRHP_20260821021405.pdf'},
- 'vardhman-airport-solutions':{totalSize:null,freshShares:4796000,ofsShares:1138000,issueType:'Hybrid',issueDisclosureDate:'2026-06-30',issueDisclosureUrl:'https://vardhmanairports.com/investors/offer-documents'},
+ 'vardhman-airport-solutions':{sector:'Airport infrastructure',totalSize:null,freshShares:4796000,ofsShares:1138000,issueType:'Hybrid',issueDisclosureDate:'2026-06-30',issueDisclosureUrl:'https://vardhmanairports.com/investors/offer-documents'},
  'shree-siddhivinayak-greentech-industries':{totalSize:null,freshShares:6596000,ofsIssue:0,issueType:'Fresh issue',issueDisclosureDate:'2026-07-24',issueDisclosureUrl:'https://shreesiddhivinayakgreentech.com/investors/'},
  'hgs-india':{totalSize:null,freshShares:2326000,ofsShares:554000,issueType:'Hybrid',issueDisclosureDate:'2026-03-30',issueDisclosureUrl:'https://www.hgsindia.com/public/uploads/pdfs/ipomeetings/DRHP.pdf'},
  'alde-medi-impex':{totalSize:null,freshShares:4728000,ofsIssue:0,issueType:'Fresh issue',issueDisclosureDate:'2026-09-14',issueDisclosureUrl:'https://www.corporateprofessionals.com/investors/'},
@@ -39,8 +40,25 @@ const disclosures:Record<string,OfferDisclosure>={
  'geeta-glasses-india':{totalSize:null,freshShares:4009600,ofsShares:576000,issueType:'Hybrid',issueDisclosureDate:'2026-08-31',issueDisclosureUrl:'https://www.ipoplatform.com/ipo/review/geeta-glasses-india-ipo/4794'},
 };
 
+// Use these draft limits only while the offer is unscheduled. They must not
+// override a later price-band announcement or a revised final prospectus.
+const draftDisclosures:Record<string,OfferDisclosure>={
+ 'rudra-green-ship-recycling':{sector:'Ship recycling',totalSize:null,freshShares:19000000,ofsIssue:0,issueType:'Fresh issue',issueDisclosureDate:'2026-09-30',issueDisclosureUrl:'https://www.sebi.gov.in/filings/public-issues/oct-2026/rudra-green-ship-recycling-limited-drhp_105008.html'},
+ 'ultravibrant-integrated-energy':{sector:'Solar energy',totalSize:null,freshShares:12000000,ofsShares:2500000,issueType:'Hybrid',issueDisclosureDate:'2026-09-24',issueDisclosureUrl:'https://vibrantsolar.in/wp-content/uploads/pdfs/DRHP.pdf'},
+ 'royal-chain':{sector:'Jewellery',totalSize:1000,freshIssue:850,ofsIssue:150,issueType:'Hybrid',issueDisclosureDate:'2026-09-28',issueDisclosureUrl:'https://www.sebi.gov.in/filings/public-issues/oct-2026/royal-chain-limited-drhp_104015.html'},
+ 'il-jin-electronics-india':{sector:'Electronics',totalSize:2500,freshIssue:2500,ofsIssue:0,issueType:'Fresh issue',issueDisclosureDate:'2026-11-06',issueDisclosureUrl:'https://www.sebi.gov.in/filings/public-issues/nov-2026/il-jin-electronics-india-limited-drhp_105795.html'},
+ 'arete-22':{sector:'Auto components',totalSize:440,freshIssue:440,ofsIssue:0,issueType:'Fresh issue',issueDisclosureDate:'2026-09-25',issueDisclosureUrl:'https://www.arete22.com/download/draft-red-herring-prospectus.pdf'},
+ 'ue-press-tools':{sector:'Engineering',totalSize:null,freshShares:6030000,ofsIssue:0,issueType:'Fresh issue',issueDisclosureDate:'2026-09-27',issueDisclosureUrl:'https://nsearchives.nseindia.in/emerge/corporates/content/DRHP_UE.zip'},
+ 'kasliwal-projects':{sector:'Construction',totalSize:null,freshShares:12500000,ofsShares:1600000,issueType:'Hybrid',issueDisclosureDate:'2026-09-30',issueDisclosureUrl:'https://kasliwalprojects.com/ipo-documents/'},
+ 'steelbuild-infra-projects':{sector:'Infrastructure',totalSize:null,freshShares:2880000,ofsIssue:0,issueType:'Fresh issue',issueDisclosureDate:'2026-09-25',issueDisclosureUrl:'https://steelbuildinfra.com/investors/ipo-offer-documents'},
+ 'ph1-industries':{sector:'Industrial engineering',totalSize:null,freshShares:3000000,ofsShares:740000,issueType:'Hybrid',issueDisclosureDate:'2026-09-29',issueDisclosureUrl:'https://ph1.in/investor/'},
+ 'mundada-polychem':{sector:'Irrigation systems',totalSize:null,freshShares:1200000,ofsIssue:0,issueType:'Fresh issue',issueDisclosureDate:'2026-09-22',issueDisclosureUrl:'https://nsearchives.nseindia.in/emerge/corporates/content/MPL.zip'},
+ 'nexa-defence-india':{sector:'Defence',totalSize:null,freshShares:3364000,ofsIssue:0,issueType:'Fresh issue',issueDisclosureDate:'2026-09-22',issueDisclosureUrl:'https://nexaindia.com/assets/documents/Abridged_Prospectus_22-09-2026.pdf'},
+ 'k-k-emulsions':{sector:'Specialty chemicals',totalSize:null,freshShares:3965328,ofsShares:966672,issueType:'Hybrid',issueDisclosureDate:'2026-09-18',issueDisclosureUrl:'https://nsearchives.nseindia.com/emerge/corporates/content/Registration_18092026170445_DRHP_Linked.pdf'},
+};
+
 export function applyIPOOfferDisclosure(ipo:IPO):IPO{
- const disclosure=disclosures[ipo.id];
+ const disclosure=disclosures[ipo.id]||(!ipo.open?draftDisclosures[ipo.id]:undefined);
  if(!disclosure)return ipo;
  if(ipo.issueDisclosureDate&&ipo.issueDisclosureDate>disclosure.issueDisclosureDate)return ipo;
  if(!disclosure.supersedesFeed&&disclosure.totalSize!=null&&ipo.size!=null&&Math.abs(ipo.size-disclosure.totalSize)>0.6)return ipo;
@@ -50,6 +68,7 @@ export function applyIPOOfferDisclosure(ipo:IPO):IPO{
  const replaceSize=disclosure.totalSize!=null&&(disclosure.supersedesFeed||ipo.size==null);
  return {
   ...ipo,
+  sector:disclosure.sector&&/^(?:Industry|—|-)$/i.test(ipo.sector)?disclosure.sector:ipo.sector,
   size:replaceSize?disclosure.totalSize:ipo.size,
   sizeLabel:replaceSize?`₹${disclosure.totalSize!.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:3})} Cr`:ipo.sizeLabel,
   freshIssue:prefer(ipo.freshIssue,disclosure.freshIssue),

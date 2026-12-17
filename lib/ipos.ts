@@ -2,13 +2,28 @@ export type IPOValueEvidence={provider:string;url:string;value:number};
 export type IPOOfferEvidence={provider:string;url:string;issueType:string|null;freshIssue:number|null;ofsIssue:number|null;freshShares:number|null;ofsShares:number|null};
 export type IPOConsensus={agreeing:number;total:number};
 export type RetailQuote = {
+ allocationCategory?:'Non-institutional';
  retailQuotaSize?:number|null;
  retailQuotaPercent?:number|null;
  retailBasis?:'net'|'total';
  retailBound?:'minimum'|'maximum';
  retailMethod?:'amount'|'shares'|'quota';
 };
+export type TermsReport = RetailQuote & {
+ provider:string;url:string;subscriptionUrl?:string;
+ low?:number|null;high?:number|null;lot?:number|null;
+ open?:string;close?:string;allotment?:string;listing?:string;
+ retailSubscription?:number|null;sector?:string;
+};
+export type CompanySupplement = {
+ about?:string;risks?:string[];
+ financials?:{headers:string[];rows:string[][]}[];
+ documents?:{title:string;url:string}[];
+};
 export type IPO = RetailQuote & {
+ allotment?:string;
+ termsEvidence?:TermsReport[];
+ supplement?:CompanySupplement;
  issuerCin?:string;
  retailSource?:{provider:string;url:string};
  logoUrls?:string[];
@@ -55,7 +70,16 @@ export function matchesBoard(p:IPO,board:string,filter:string,now=new Date()){
 
 export const gmpLabel=(p:IPO)=>p.gmp==null?'NA':money(p.gmp)+(p.high?` (${p.gmp>0?'+':''}${(p.gmp/p.high*100).toFixed(2)}%)`: "");
 export const gmpTone=(value:number|null|undefined)=>value==null?'gmp-neutral':value>0?'gmp-positive':value<0?'gmp-negative':'gmp-neutral';
-export const sizeLabel=(p:IPO)=>p.sizeLabel||(p.size!=null?money(p.size)+' Cr':p.sizeEvidence?.length===1?'Awaiting another issue-size report':p.sizeEvidence?.length?'Waiting for comparable issue-size figures':'Awaiting issuer disclosure');
+export function sizeLabel(p:IPO){
+ if(p.size!=null)return p.sizeLabel||money(p.size)+' Cr';
+ if(!p.open&&p.issueDisclosureUrl){
+  const shares=(p.freshShares||0)+(p.ofsShares||0);
+  if(shares&&!(p.freshIssue||p.ofsIssue))return 'Up to '+shares.toLocaleString('en-IN')+' shares';
+  if(p.freshIssue||p.ofsIssue)return 'Price pending';
+ }
+ return p.sizeLabel||(p.sizeEvidence?.length===1?'Awaiting another issue-size report':p.sizeEvidence?.length?'Waiting for comparable issue-size figures':'Awaiting issuer disclosure');
+}
+export const allocationLabel=(p:RetailQuote)=>p.allocationCategory||'Retail issue · est.';
 export function retailPercentLabel(p:RetailQuote) {
  if(p.retailQuotaPercent==null)return '';
  const bound=p.retailBound==='minimum'?'≥':p.retailBound==='maximum'?'≤':'';
@@ -67,7 +91,7 @@ export function retailAmountLabel(p:RetailQuote) {
 }
 export function retailQuotaLabel(p:RetailQuote) {
  const amount=retailAmountLabel(p),percent=retailPercentLabel(p);
- if(!amount)return percent?percent+' · amount pending':'Awaiting prospectus';
+ if(!amount)return percent||'Awaiting prospectus';
  return percent?amount+' ('+percent+')':amount;
 }
 export const retailSubscriptionLabel=(p:IPO)=>p.retailSubscription==null?(issueStatus(p)==='Awaiting listing'?'Not reported':issueStatus(p)==='Open now'?'Awaiting exchange update':'Shown after bidding opens'):`${p.retailSubscription.toFixed(2)}x`;

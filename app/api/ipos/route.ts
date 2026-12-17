@@ -9,13 +9,14 @@ import {
 } from '../../../lib/ipo-feed';
 import {snapshot,snapshotDate,issueStatus,type IPO,type IPOOfferEvidence,type IPOValueEvidence,type IPOConsensus} from '../../../lib/ipos';
 import {applyIPOOfferDisclosure} from '../../../lib/ipo-offer-disclosures';
+import {fallbackSchedules,matchIssuer,mergeReports,offerPages,parseOfferRows,resolveTerms,termsReport,companyFallback,type OfferRow} from '../../../lib/ipo-terms';
 import {selectRetailQuote} from '../../../lib/ipo-retail';
 import {collectGmpReports,gmpPages,parseGmpPage,type GmpQuote} from '../../../lib/ipo-gmp';
 
 export const dynamic='force-dynamic';
-let cache:{at:number;ipos:IPO[];partial:boolean;retryGmp:boolean}|null=null;
+let cache:{at:number;ipos:IPO[];partial:boolean;retry:boolean}|null=null;
 
-type ProviderName='IPO Watch'|'InvestorGain'|'IPO Central';
+type ProviderName='IPO Watch'|'InvestorGain'|'IPO Central'|'IPO Master';
 type ProviderRow=IPOProviderRow&{provider:ProviderName};
 type OfferRead={id:string;provider:'IPO Market'|ProviderName;url:string;details:Partial<IPO>};
 const providerPages=[
@@ -23,48 +24,30 @@ const providerPages=[
  {provider:'InvestorGain' as const,url:'https://www.investorgain.com/report/ipo-gmp-live/331/',parse:parseInvestorGainGMP},
  {provider:'IPO Central' as const,url:'https://ipocentral.in/ipo-discussion/',parse:parseIPOCentralGMP}
 ];
-const providers:ProviderName[]=['IPO Watch','InvestorGain','IPO Central'];
+const providers:ProviderName[]=['IPO Watch','InvestorGain','IPO Central','IPO Master'];
 
 async function fetchHTML(url:string,timeout=7000){
  const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(timeout),headers:{'User-Agent':'IPO-Orbit/1.0','Accept':'text/html'}});
  if(!response.ok)throw Error('Source unavailable');
  return response.text();
 }
-function nameTokens(value:string){
- return value.toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim().split(/\s+/).filter(token=>token&&!['ipo','the','of','limited','ltd','industries','private','pvt','company','corporation','incorporated'].includes(token));
-}
-function nameScore(first:string,second:string){
- const a=nameTokens(first),b=nameTokens(second);
- if(!a.length||!b.length)return 0;
- if(a.join(' ' )===b.join(' '))return 1;
- const shared=a.filter(token=>b.includes(token)).length;
- if(Math.min(a.length,b.length)===1){
-  const short=a.length===1?a[0]:b[0],long=a.length===1?b:a;
-  return short.length>=3&&long.includes(short)?0.8:0;
- }
- return shared>=2?shared/Math.max(a.length,b.length):0;
-}
-function findProviderRow(name:string,provider:ProviderName,rows:ProviderRow[]){
- const matches=rows.filter(row=>row.provider===provider).map(row=>({row,score:nameScore(name,row.name)})).filter(item=>item.score>=0.66).sort((a,b)=>b.score-a.score);
- if(!matches.length||(matches[1]&&matches[1].score===matches[0].score))return undefined;
- return matches[0].row;
-}
-function numericConsensus(votes:IPOValueEvidence[],same:(a:number,b:number)=>boolean):{value:number|null;stats:IPOConsensus}{
+function numericConsensus(votes:IPOValueEvidence[],kind:'gmp'|'shares'|'crores'):{value:number|null;stats:IPOConsensus}{
  const values=votes.filter(v=>Number.isFinite(v.value));
- let best:number[]=[];
- for(const candidate of values){
-  const group=values.filter(v=>same(v.value,candidate.value));
-  if(group.length>best.length)best=group.map(v=>v.value);
+ const exact=values.map(({value})=>values.filter(v=>v.value===value));
+ const most=Math.max(0,...exact.map(g=>g.length));
+ const repeated=exact.find(g=>g.length===most);
+ if(repeated&&most>=2&&exact.every(g=>g.length<most||g[0].value===repeated[0].value)){
+  return {value:repeated[0].value,stats:{agreeing:most,total:values.length}};
  }
- const distinctGroups:number[][]=[];
- for(const candidate of values){
-  const group=values.filter(v=>same(v.value,candidate.value)).map(v=>v.value);
-  if(!distinctGroups.some(existing=>same(existing[0],group[0])))distinctGroups.push(group);
- }
- const max=best.length;
- const tied=distinctGroups.filter(group=>group.length===max).length>1;
- const chosen=max>=2&&!tied?best:values.map(v=>v.value);
- const value=values.length>=2?chosen.reduce((sum,current)=>sum+current,0)/chosen.length:null;
+ // Only average comparable monetary reports. Keep indivisible share counts exact.
+ const same=(a:number,b:number)=>kind==='gmp'?Math.abs(a-b)<0.005:
+  kind==='shares'?a===b:Math.abs(a-b)<=Math.max(0.03,Math.max(Math.abs(a),Math.abs(b))*0.003);
+ const groups=values.map(({value})=>values.filter(v=>same(v.value,value)));
+ const max=Math.max(0,...groups.map(g=>g.length));
+ const winners=groups.filter(g=>g.length===max);
+ const agreed=max>=2&&winners.every(g=>g.every(v=>winners[0].includes(v)));
+ const pool=agreed?winners[0]:values;
+ const value=values.length<2||kind==='shares'||(kind==='crores'&&!agreed)?null:Number((pool.reduce((sum,v)=>sum+v.value,0)/pool.length).toFixed(2));
  return {value,stats:{agreeing:max,total:values.length}};
 }
 function categoryConsensus(votes:Array<{value:string}>):{value:string|null;stats:IPOConsensus}{
@@ -79,38 +62,17 @@ function offerType(details:Partial<IPO>):string|null{
  const fresh=(details.freshIssue??0)>0||(details.freshShares??0)>0;
  const ofs=(details.ofsIssue??0)>0||(details.ofsShares??0)>0;
  if(fresh&&ofs)return 'Hybrid';
- if(fresh)return 'Fresh issue';
- if(ofs)return 'OFS';
  return null;
 }
 
 export async function GET(){
  const tracked=(items:IPO[])=>items.filter(p=>issueStatus(p)!=='Closed');
  const reply=(ipos:IPO[],updatedAt:string,mode:string,message:string)=>Response.json({
-  ipos:tracked(ipos).map(p=>{
-   const disclosed=applyIPOOfferDisclosure(p),disclosureReplacedSize=disclosed.sizeLabel!==p.sizeLabel,hasAverageSize=(p.sizeConsensus?.total??0)>=2;
-   const offerValue=(reported:number|null|undefined,official:number|null|undefined,stats?:IPOConsensus)=>official!==reported?official:(stats?.total??0)>=2?reported:null;
-   return {
-    ...disclosed,
-    gmp:(p.gmpConsensus?.total??0)>=2?p.gmp:null,
-    size:disclosureReplacedSize?disclosed.size:hasAverageSize?p.size:null,
-    sizeConsensus:disclosureReplacedSize?undefined:p.sizeConsensus,
-    sizeLabel:disclosureReplacedSize?disclosed.sizeLabel:p.sizeLabel,
-    issueType:disclosed.issueType!==p.issueType?disclosed.issueType:p.offerConsensus?.agreeing&&p.offerConsensus.agreeing>=2?p.issueType:null,
-    freshIssue:offerValue(p.freshIssue,disclosed.freshIssue,p.freshIssueConsensus),
-    ofsIssue:offerValue(p.ofsIssue,disclosed.ofsIssue,p.ofsIssueConsensus),
-    freshShares:offerValue(p.freshShares,disclosed.freshShares,p.freshSharesConsensus),
-    ofsShares:offerValue(p.ofsShares,disclosed.ofsShares,p.ofsSharesConsensus),
-    freshIssueConsensus:disclosed.freshIssue!==p.freshIssue?undefined:p.freshIssueConsensus,
-    ofsIssueConsensus:disclosed.ofsIssue!==p.ofsIssue?undefined:p.ofsIssueConsensus,
-    freshSharesConsensus:disclosed.freshShares!==p.freshShares?undefined:p.freshSharesConsensus,
-    ofsSharesConsensus:disclosed.ofsShares!==p.ofsShares?undefined:p.ofsSharesConsensus
-   };
-  }),
+  ipos:tracked(ipos).map(applyIPOOfferDisclosure),
   updatedAt,mode,message
  },{headers:{'Cache-Control':'no-store'}});
 
- if(cache&&Date.now()-cache.at<(cache.partial||cache.retryGmp?30000:300000))return reply(cache.ipos,new Date(cache.at).toISOString(),cache.partial?'partial':'refreshed',cache.partial?'Partial live feed · retrying for missing source':'Auto-updates every 5 minutes · cross-checking provider figures');
+ if(cache&&Date.now()-cache.at<(cache.partial||cache.retry?30000:300000))return reply(cache.ipos,new Date(cache.at).toISOString(),cache.partial?'partial':'refreshed',cache.partial?'Partial live feed · retrying for missing source':'Auto-updates every 5 minutes · cross-checking provider figures');
 
  // The open feed drops closed offers. Monthly calendars retain their full schedules,
  // including IPOs that opened in the previous month and have not listed yet.
@@ -130,20 +92,28 @@ export async function GET(){
  }));
  const providerRequests=Promise.allSettled(providerPages.map(async source=>{
   const html=await fetchHTML(source.url,9000);
-  return source.parse(html,source.url).map(row=>({...row,provider:source.provider}));
+  const rows=source.parse(html,source.url).map(row=>({...row,provider:source.provider}));
+  const terms=source.provider==='InvestorGain'?parseOfferRows(html,source.provider,source.url,today):[];
+  return {rows,terms};
  }));
- const quoteRequests=Promise.allSettled((Object.keys(gmpPages) as Array<keyof typeof gmpPages>).map(async provider=>
-  parseGmpPage(provider,await fetchHTML(gmpPages[provider],7000))
+ const quoteRequests=Promise.allSettled((Object.keys(gmpPages) as Array<keyof typeof gmpPages>).map(async provider=>{
+  const url=gmpPages[provider],html=await fetchHTML(url);
+  const terms=['IPOCheckr','IPORise','TopFund'].includes(provider)?parseOfferRows(html,provider,url,today):[];
+  return {quotes:parseGmpPage(provider,html),terms};
+ }));
+ const offerRequests=Promise.allSettled(Object.entries(offerPages).map(async ([provider,url])=>
+  parseOfferRows(await fetchHTML(url),provider,url,today)
  ));
- const [results,providerResults,calendarResults,quoteResults]=await Promise.all([feedRequests,providerRequests,calendars,quoteRequests]);
- const quotes=quoteResults.flatMap(result=>result.status==='fulfilled'?result.value:[]);
+ const [results,providerResults,calendarResults,quoteResults,offerResults]=await Promise.all([feedRequests,providerRequests,calendars,quoteRequests,offerRequests]);
+ const quotes=quoteResults.flatMap(result=>result.status==='fulfilled'?result.value.quotes:[]);
+ const directories=[...providerResults,...quoteResults].flatMap(r=>r.status==='fulfilled'?[r.value.terms]:[])
+  .concat(offerResults.flatMap(r=>r.status==='fulfilled'?[r.value]:[])).filter(rows=>rows.length);
  const successful=results.filter((result):result is PromiseFulfilledResult<IPO[]>=>result.status==='fulfilled');
- const providerRows=providerResults.filter((result):result is PromiseFulfilledResult<ProviderRow[]>=>result.status==='fulfilled').flatMap(result=>result.value);
-
+ const providerRows:ProviderRow[]=providerResults.flatMap(r=>r.status==='fulfilled'?r.value.rows:[]);
  const calendarRows=calendarResults.flatMap(result=>result.status==='fulfilled'?result.value:[]);
- if(successful.length>0||calendarRows.length>0){
-  // Reuse schedules on a partial refresh, never count a cached consensus as a fresh IPO Market quote.
-  const records=new Map<string,IPO>((successful.length===2?[]:(cache?.ipos??[])).map(p=>[p.id,{...p,gmp:null}]));
+ const backup=successful.length<2||calendarResults.some(r=>r.status==='rejected')?fallbackSchedules(directories,today):[];
+ if(successful.length>0||calendarRows.length>0||backup.length){
+  const records=new Map<string,IPO>();
   for(const p of successful.flatMap(result=>result.value)){
    const old=records.get(p.id);
    if(old?.open&&!p.open)continue;
@@ -154,86 +124,108 @@ export async function GET(){
    if(!row.open||!row.close||!row.listing||row.listing<=today||row.open>row.close||row.close>=row.listing)continue;
    const current=bySource.get(row.source)??records.get(row.id);
    if(current?.open){
-    if(row.close===current.close)current.listing??=row.listing;
+    if(row.close===current.close){current.listing??=row.listing;current.lot??=row.lot;current.low??=row.low;current.high??=row.high}
     continue;
    }
-   if(row.close<today)records.set(row.id,row);
+   if(row.close<today||successful.length<2)records.set(row.id,row);
+  }
+  for(const row of backup){
+   if(records.has(row.id)||matchIssuer(row.name,[...records.values()])||[...records.values()].some(p=>matchIssuer(p.name,[row])))continue;
+   records.set(row.id,row);
   }
   // A same-day close may have a status flag before the listing date is fetched.
   const items=[...records.values()].filter(p=>issueStatus(p,now)!=='Closed'||
    (p.marketStatus!=='Listed'&&!p.listing&&p.close===today));
   for(const p of items)Object.assign(p,parseIPOIssueTypeFromLabel(p.sizeLabel||'',p.size));
 
-  const detailTasks:Array<{id:string;provider:'IPO Market'|ProviderName;url:string}>=[];
-  const taskKeys=new Set<string>();
-  const addTask=(id:string,provider:'IPO Market'|ProviderName,url:string)=>{
-   const key=id+'|'+provider;
-   if(!taskKeys.has(key)){taskKeys.add(key);detailTasks.push({id,provider,url});}
-  };
+  const lookup=new Map<string,Map<string,OfferRow>>();
+  const detailTasks:Omit<OfferRead,'details'>[]=[];
   for(const p of items){
    if(!p.open)continue;
-   if(/^https:\/\/www\.ipomarket\.in\/ipo\/[a-z0-9-]+$/.test(p.source)&&!p.source.endsWith('/upcoming'))addTask(p.id,'IPO Market',p.source);
+   const sources=new Map<string,OfferRow>();
+   lookup.set(p.id,sources);
    for(const provider of providers){
-    const row=findProviderRow(p.name,provider,providerRows);
-    if(row?.offerUrl)addTask(p.id,provider,row.offerUrl);
+    const row=matchIssuer(p.name,providerRows.filter(r=>r.provider===provider));
+    if(row)sources.set(provider,row);
+   }
+   for(const directory of directories){
+    const row=matchIssuer(p.name,directory);
+    if(!row||(row.open&&row.open!==p.open)||(row.close&&p.close&&row.close!==p.close))continue;
+    const old=sources.get(row.provider);
+    const merged=mergeReports(old,row);
+    if(old?.url&&row.subscriptionUrl)merged.url=old.url;
+    sources.set(row.provider,merged);
+   }
+   if(/^https:\/\/www\.ipomarket\.in\/ipo\/[a-z0-9-]+$/.test(p.source)&&!p.source.endsWith('/upcoming'))detailTasks.push({id:p.id,provider:'IPO Market',url:p.source});
+   for(const provider of providers){
+    const url=sources.get(provider)?.offerUrl;
+    if(url)detailTasks.push({id:p.id,provider,url});
    }
   }
+  // Slow or unavailable publishers should not block every subsequent batch.
   const offerReads:OfferRead[]=[];
-  for(let start=0;start<detailTasks.length;start+=16){
-   const batch=await Promise.allSettled(detailTasks.slice(start,start+16).map(async task=>{
-    const details=parseIPOOfferDetails(await fetchHTML(task.url,6500),task.url);
-    return {...task,details};
-   }));
-   for(const result of batch)if(result.status==='fulfilled')offerReads.push(result.value);
-  }
+  let next=0;
+  await Promise.all(Array.from({length:Math.min(16,detailTasks.length)},async()=>{
+   while(next<detailTasks.length){
+    const task=detailTasks[next++];
+    try{
+     const details=parseIPOOfferDetails(await fetchHTML(task.url,5500),task.url);
+     offerReads.push({...task,details});
+    }catch{ /* Keep the directory's figures when a detail page is unavailable. */ }
+   }
+  }));
 
   for(const p of items){
-   const reads=offerReads.filter(read=>read.id===p.id);
-   const market=reads.find(read=>read.provider==='IPO Market')?.details;
-   if(market){
-    Object.assign(p,market,{
-     listing:market.listing??p.listing,gmp:p.gmp??market.gmp,
-     size:market.size??p.size,sizeLabel:market.sizeLabel||p.sizeLabel,
-     freshIssue:market.freshIssue??p.freshIssue,ofsIssue:market.ofsIssue??p.ofsIssue,
-     freshShares:market.freshShares??p.freshShares,ofsShares:market.ofsShares??p.ofsShares,
-     issueType:market.issueType??p.issueType
-    });
-   }
-   const matched=reads.filter(read=>{
-    if(read.provider==='IPO Market')return true;
-    const row=findProviderRow(p.name,read.provider,providerRows);
-    return row&&nameScore(p.name,row.name)>=0.8;
-   });
-   // A retail allocation always stays paired with its reporting provider.
-   Object.assign(p,selectRetailQuote(matched));
-   p.logoUrls=[...new Set(matched.flatMap(read=>read.details.logoUrls??[]))];
-
+   const reads=offerReads.filter(r=>r.id===p.id&&(!r.details.open||r.details.open===p.open)&&(!r.details.close||r.details.close===p.close));
+   const market=reads.find(r=>r.provider==='IPO Market')?.details;
+   const primary=mergeReports<Partial<IPO>>(p,market);
+   p.issuerCin=primary.issuerCin;p.marketStatus=primary.marketStatus;
+   p.close ||= primary.close||'';
    const gmpQuotes:GmpQuote[]=[...quotes];
-   if(p.gmp!=null)gmpQuotes.push({provider:'IPO Market',name:p.name,url:p.source,value:p.gmp});
-   const sourceValues:Array<{provider:'IPO Market'|ProviderName;url:string;size:number|null;details:Partial<IPO>}>=[
-    {provider:'IPO Market',url:p.source,size:p.size,details:p}
+   const marketGmp=p.gmp??market?.gmp;
+   if(marketGmp!=null)gmpQuotes.push({provider:'IPO Market',name:p.name,url:p.source,value:marketGmp});
+   const sourceValues:Array<{provider:string;url:string;size:number|null;details:Partial<IPO>;subscriptionUrl?:string}>=[
+    ...(p.source.startsWith('https://www.ipomarket.in/')?[{provider:'IPO Market',url:p.source,size:primary.size??null,details:primary}]:[])
    ];
-   for(const provider of providers){
-    const row=findProviderRow(p.name,provider,providerRows);
-    if(!row)continue;
+   for(const [provider,row] of lookup.get(p.id)??[]){
     const read=reads.find(item=>item.provider===provider);
-    if(row.gmp!=null)gmpQuotes.push({provider,name:row.name,url:row.url,value:row.gmp});
-    sourceValues.push({provider,url:read?.url||row.offerUrl||row.url,size:read?.details.size??row.size,details:read?.details||{}});
+    const details=mergeReports<Partial<IPO>>(row,read?.details);
+    if(row.retailSubscription!=null)details.retailSubscription=row.retailSubscription;
+    if(row.gmp!=null)gmpQuotes.push({provider,name:row.name,url:row.url,value:row.gmp,cap:details.high});
+    sourceValues.push({provider,url:read?.url||row.url,size:details.size??null,details,subscriptionUrl:row.subscriptionUrl});
    }
+   if(p.id==='ndr-invit-trust'&&p.open==='2026-12-18'){
+    sourceValues.push({provider:'Offer document',url:'https://www.icicisecurities.com/console/uploads/actual/NDR-INVIT-TRUST---OFFER-DOCUMENT_1796926291_81.pdf',size:750,
+     details:{allocationCategory:'Non-institutional',retailQuotaSize:187.5,retailQuotaPercent:25,retailBasis:'total',retailBound:'minimum',retailMethod:'quota'}});
+   }
+   if(p.open){
+    const reports=sourceValues.map(termsReport);
+    resolveTerms(p,reports,today);
+    const eligible=sourceValues.filter(s=>!p.high||!s.details.high||s.details.high===p.high);
+    const isTrust=/\b(?:InvIT|REIT)\b/i.test(p.name);
+    const allocation=eligible.filter(s=>!!s.details.allocationCategory===isTrust);
+    Object.assign(p,selectRetailQuote(allocation));
+    if(isTrust)p.retailSubscription=null;
+    p.termsEvidence=reports.filter(r=>r.high||r.lot||r.open||r.close||r.listing||r.allotment||r.retailSubscription!=null||r.retailQuotaPercent!=null||r.retailQuotaSize!=null);
+    p.supplement=companyFallback(eligible.map(s=>s.details.supplement));
+    p.logoUrls=[...new Set(eligible.flatMap(s=>s.details.logoUrls??[]))];
+   }
+   const comparable=sourceValues.filter(s=>!p.high||!s.details.high||s.details.high===p.high);
    const gmpEvidence=collectGmpReports(p,gmpQuotes);
-   const sizeEvidence:IPOValueEvidence[]=sourceValues.filter(source=>source.size!=null&&Number.isFinite(source.size)).map(source=>({provider:source.provider,url:source.url,value:source.size!}));
-   const offerEvidence:IPOOfferEvidence[]=sourceValues.map(source=>{
+   const sizeEvidence:IPOValueEvidence[]=comparable.filter(source=>source.size!=null&&source.size>0&&Number.isFinite(source.size)).map(source=>({provider:source.provider,url:source.url,value:source.size!}));
+   const offerEvidence:IPOOfferEvidence[]=comparable.map(source=>{
     const details=source.details;
     return {provider:source.provider,url:source.url,issueType:offerType(details),freshIssue:details.freshIssue??null,ofsIssue:details.ofsIssue??null,freshShares:details.freshShares??null,ofsShares:details.ofsShares??null};
    }).filter(evidence=>evidence.issueType||evidence.freshIssue!=null||evidence.ofsIssue!=null||evidence.freshShares!=null||evidence.ofsShares!=null);
 
-   const gmpResult=numericConsensus(gmpEvidence,(a,b)=>Math.abs(a-b)<0.005);
-   const sizeResult=numericConsensus(sizeEvidence,(a,b)=>Math.abs(a-b)<=Math.max(0.03,Math.max(Math.abs(a),Math.abs(b))*0.003));
+   const gmpResult=numericConsensus(gmpEvidence,'gmp');
+   const sizeResult=numericConsensus(sizeEvidence,'crores');
    const offerTypeResult=categoryConsensus(offerEvidence.filter(evidence=>evidence.issueType).map(evidence=>({value:evidence.issueType!})));
-   const freshResult=numericConsensus(offerEvidence.filter(evidence=>evidence.freshIssue!=null).map(evidence=>({provider:evidence.provider,url:evidence.url,value:evidence.freshIssue!})),(a,b)=>Math.abs(a-b)<=Math.max(0.03,Math.max(Math.abs(a),Math.abs(b))*0.003));
-   const ofsResult=numericConsensus(offerEvidence.filter(evidence=>evidence.ofsIssue!=null).map(evidence=>({provider:evidence.provider,url:evidence.url,value:evidence.ofsIssue!})),(a,b)=>Math.abs(a-b)<=Math.max(0.03,Math.max(Math.abs(a),Math.abs(b))*0.003));
-   const freshSharesResult=numericConsensus(offerEvidence.filter(evidence=>evidence.freshShares!=null).map(evidence=>({provider:evidence.provider,url:evidence.url,value:evidence.freshShares!})),(a,b)=>a===b);
-   const ofsSharesResult=numericConsensus(offerEvidence.filter(evidence=>evidence.ofsShares!=null).map(evidence=>({provider:evidence.provider,url:evidence.url,value:evidence.ofsShares!})),(a,b)=>a===b);
+   const component=(field:'freshIssue'|'ofsIssue'|'freshShares'|'ofsShares')=>numericConsensus(
+    offerEvidence.flatMap(e=>e[field]==null?[]:[{provider:e.provider,url:e.url,value:e[field]}]),
+    field.endsWith('Shares')?'shares':'crores');
+   const freshResult=component('freshIssue'),ofsResult=component('ofsIssue');
+   const freshSharesResult=component('freshShares'),ofsSharesResult=component('ofsShares');
    const freshKnown=freshResult.value!=null||freshSharesResult.value!=null,ofsKnown=ofsResult.value!=null||ofsSharesResult.value!=null;
    const freshPositive=(freshResult.value??0)>0||(freshSharesResult.value??0)>0,ofsPositive=(ofsResult.value??0)>0||(ofsSharesResult.value??0)>0;
    const inferredType=freshKnown&&ofsKnown?(freshPositive&&ofsPositive?'Hybrid':freshPositive?'Fresh issue':ofsPositive?'OFS':null):null;
@@ -249,6 +241,20 @@ export async function GET(){
    p.issueType=issueType;
    p.freshIssue=freshResult.value;p.ofsIssue=ofsResult.value;
    p.freshShares=freshSharesResult.value;p.ofsShares=ofsSharesResult.value;
+   // With the gross size and structure confirmed, use the complementary component
+   // instead of mixing a net amount with a gross one or averaging rounded splits.
+   if(p.size!=null&&issueType==='Fresh issue'){p.freshIssue=p.size;p.ofsIssue=null}
+   if(p.size!=null&&issueType==='OFS'){p.ofsIssue=p.size;p.freshIssue=null}
+   if(p.size!=null&&issueType==='Hybrid'){
+    const total=p.size;
+    const splits=offerEvidence.filter(e=>e.issueType==='Hybrid'&&e.freshIssue!=null&&e.ofsIssue!=null&&Math.abs(e.freshIssue+e.ofsIssue-total)<0.011);
+    if(splits.length&&(p.freshIssue==null||p.ofsIssue==null||Math.abs(p.freshIssue+p.ofsIssue-total)>0.011)){
+     const pair=splits.find(e=>e.ofsIssue===p.ofsIssue||e.freshIssue===p.freshIssue);
+     if(pair){p.freshIssue=pair.freshIssue;p.ofsIssue=pair.ofsIssue}
+    }
+    if(p.freshIssue==null&&p.ofsIssue!=null&&p.ofsIssue<total)p.freshIssue=Number((total-p.ofsIssue).toFixed(2));
+    if(p.ofsIssue==null&&p.freshIssue!=null&&p.freshIssue<total)p.ofsIssue=Number((total-p.freshIssue).toFixed(2));
+   }
    p.freshIssueConsensus=freshResult.stats;p.ofsIssueConsensus=ofsResult.stats;
    p.freshSharesConsensus=freshSharesResult.stats;p.ofsSharesConsensus=ofsSharesResult.stats;
   }
@@ -263,8 +269,12 @@ export async function GET(){
   }
   const partial=successful.length<2||calendarResults.some(result=>result.status==='rejected');
   const ipos=[...offers.values()];
-  const retryGmp=ipos.some(p=>p.open&&p.gmp==null)&&quoteResults.some(r=>r.status==='rejected'||!r.value.length);
-  cache={at:Date.now(),ipos,partial,retryGmp};
+  // Cached aggregates are fallbacks only, never a new vote from IPO Market.
+  if(partial)for(const old of cache?.ipos??[])if(!records.has(old.id)&&!ipos.some(p=>p.source===old.source))ipos.push(old);
+  const retryGmp=ipos.some(p=>p.open&&p.gmp==null)&&quoteResults.some(r=>r.status==='rejected'||!r.value.quotes.length);
+  const retryTerms=ipos.some(p=>p.open&&(!p.size||!p.high||!p.lot||!p.issueType||!p.listing||p.retailQuotaPercent==null))
+   &&(offerResults.some(r=>r.status==='rejected')||offerReads.length<detailTasks.length);
+  cache={at:Date.now(),ipos,partial,retry:retryGmp||retryTerms};
   return reply(cache.ipos,new Date(cache.at).toISOString(),partial?'partial':'refreshed',partial?'Showing cross-checked data from available sources · retrying missing feeds':'Auto-updates every 5 minutes · values use available source consensus');
  }
 

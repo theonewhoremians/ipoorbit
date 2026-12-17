@@ -9,7 +9,7 @@ export async function GET(request:Request){
  const about=$('h2').filter((_,h)=>$(h).text().startsWith('About ')).parent().find('p').last().text().trim().slice(0,500);
  const dates:Record<string,string>={};$('h2').filter((_,h)=>$(h).text()==='IPO Timeline').parent().find('p').each((_,p)=>{const label=$(p).text().trim();if(['Allotment','Listing','Refund','Share Credit','UPI Deadline'].includes(label)){const value=$(p).next('p').text().split(' · ')[0];if(value)dates[label]=value;}});
  const risks=$('h3').filter((_,h)=>$(h).text().includes('Risk Factors')).parent().find('li').map((_,li)=>$(li).text().replace(/^•/,'').trim()).get();
- const documents:{title:string;url:string}[]=[];$('a[href]').each((_,a)=>{const title=$(a).text().trim();const href=$(a).attr('href')||'';if(title.length<100&&/RHP|prospectus|annual report/i.test(title)){const target=new URL(href,url);if(target.protocol==='https:'&&!documents.some(d=>d.url===target.href))documents.push({title,url:target.href});}});
+ const documents:{title:string;url:string}[]=[];$('a[href]').each((_,a)=>{const title=$(a).text().trim();const href=$(a).attr('href')||'';if(title.length<100&&/RHP|prospectus|annual report/i.test(title)){const target=new URL(href,url);if(target.protocol==='https:'&&!target.username&&!target.password&&/\.pdf$|\.zip$|\/filings\//i.test(target.pathname)&&!documents.some(d=>d.url===target.href))documents.push({title,url:target.href});}});
  return Response.json({facts:facts.slice(0,50),financials,about,dates,risks,documents:documents.slice(0,10),updatedAt:new Date().toISOString()});
  }catch{return Response.json({facts:[],documents:[],error:'Additional company information is unavailable. Open the source for the latest disclosures.'},{status:503});}
 }
