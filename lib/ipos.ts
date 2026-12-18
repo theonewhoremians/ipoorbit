@@ -1,3 +1,4 @@
+import type {ResearchFacts,ResearchProfile} from './ipo-research';
 export type IPOValueEvidence={provider:string;url:string;value:number};
 export type IPOOfferEvidence={provider:string;url:string;issueType:string|null;freshIssue:number|null;ofsIssue:number|null;freshShares:number|null;ofsShares:number|null};
 export type IPOConsensus={agreeing:number;total:number};
@@ -14,6 +15,7 @@ export type TermsReport = RetailQuote & {
  low?:number|null;high?:number|null;lot?:number|null;
  open?:string;close?:string;allotment?:string;listing?:string;
  retailSubscription?:number|null;sector?:string;
+ qib?:number;
 };
 export type CompanySupplement = {
  about?:string;risks?:string[];
@@ -21,6 +23,9 @@ export type CompanySupplement = {
  documents?:{title:string;url:string}[];
 };
 export type IPO = RetailQuote & {
+ researchFacts?:ResearchFacts;
+ research?:ResearchProfile;
+ qib?:number;
  allotment?:string;
  termsEvidence?:TermsReport[];
  supplement?:CompanySupplement;

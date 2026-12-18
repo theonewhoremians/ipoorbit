@@ -9,7 +9,7 @@ import {sizeLabel,retailQuotaLabel} from '../lib/ipos.ts';
 
 // Next resolves relative imports without extensions. Node's type stripper needs one.
 registerHooks({resolve(path,context,next){
- if(context.parentURL?.endsWith('.ts')&&/^\.\.?\//.test(path)&&!path.endsWith('.ts'))path+='.ts';
+ if(context.parentURL?.endsWith('.ts')&&/^\.\.?\//.test(path)&&!/\.(ts|json)$/.test(path))path+='.ts';
  return next(path,context);
 }});
 const {parseOfferRows,matchIssuer,resolveTerms,fallbackSchedules,reportDate}=await import('../lib/ipo-terms.ts');

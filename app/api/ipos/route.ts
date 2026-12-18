@@ -9,6 +9,7 @@ import {
 } from '../../../lib/ipo-feed';
 import {snapshot,snapshotDate,issueStatus,type IPO,type IPOOfferEvidence,type IPOValueEvidence,type IPOConsensus} from '../../../lib/ipos';
 import {applyIPOOfferDisclosure} from '../../../lib/ipo-offer-disclosures';
+import {buildResearch} from '../../../lib/ipo-research';
 import {fallbackSchedules,matchIssuer,mergeReports,offerPages,parseOfferRows,resolveTerms,termsReport,companyFallback,type OfferRow} from '../../../lib/ipo-terms';
 import {selectRetailQuote} from '../../../lib/ipo-retail';
 import {collectGmpReports,gmpPages,parseGmpPage,type GmpQuote} from '../../../lib/ipo-gmp';
@@ -66,9 +67,11 @@ function offerType(details:Partial<IPO>):string|null{
 }
 
 export async function GET(){
+ const now=new Date();
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(now);
  const tracked=(items:IPO[])=>items.filter(p=>issueStatus(p)!=='Closed');
  const reply=(ipos:IPO[],updatedAt:string,mode:string,message:string)=>Response.json({
-  ipos:tracked(ipos).map(applyIPOOfferDisclosure),
+  ipos:tracked(ipos).map(applyIPOOfferDisclosure).map(p=>p.research?p:{...p,research:buildResearch(p,[],today)}),
   updatedAt,mode,message
  },{headers:{'Cache-Control':'no-store'}});
 
@@ -76,8 +79,6 @@ export async function GET(){
 
  // The open feed drops closed offers. Monthly calendars retain their full schedules,
  // including IPOs that opened in the previous month and have not listed yet.
- const now=new Date();
- const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(now);
  const [year,month]=today.split('-').map(Number);
  const calendars=Promise.allSettled([0,1].map(async offset=>{
   const first=new Date(Date.UTC(year,month-1-offset,1));
@@ -190,6 +191,7 @@ export async function GET(){
    for(const [provider,row] of lookup.get(p.id)??[]){
     const read=reads.find(item=>item.provider===provider);
     const details=mergeReports<Partial<IPO>>(row,read?.details);
+    if(row.qib!=null)details.qib=row.qib;
     if(row.retailSubscription!=null)details.retailSubscription=row.retailSubscription;
     if(row.gmp!=null)gmpQuotes.push({provider,name:row.name,url:row.url,value:row.gmp,cap:details.high});
     sourceValues.push({provider,url:read?.url||row.url,size:details.size??null,details,subscriptionUrl:row.subscriptionUrl});
@@ -208,6 +210,11 @@ export async function GET(){
     if(isTrust)p.retailSubscription=null;
     p.termsEvidence=reports.filter(r=>r.high||r.lot||r.open||r.close||r.listing||r.allotment||r.retailSubscription!=null||r.retailQuotaPercent!=null||r.retailQuotaSize!=null);
     p.supplement=companyFallback(eligible.map(s=>s.details.supplement));
+    if(p.supplement.about){
+     const words=p.name.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=3);
+     const intro=p.supplement.about.toLowerCase().replace(/[^a-z0-9]/g,'');
+     if(!words.some(w=>intro.includes(w)))delete p.supplement.about;
+    }
     p.logoUrls=[...new Set(eligible.flatMap(s=>s.details.logoUrls??[]))];
    }
    const comparable=sourceValues.filter(s=>!p.high||!s.details.high||s.details.high===p.high);
@@ -257,6 +264,7 @@ export async function GET(){
    }
    p.freshIssueConsensus=freshResult.stats;p.ofsIssueConsensus=ofsResult.stats;
    p.freshSharesConsensus=freshSharesResult.stats;p.ofsSharesConsensus=ofsSharesResult.stats;
+   p.research=buildResearch(applyIPOOfferDisclosure(p),comparable,today);
   }
 
   // A directory may retain a placeholder alongside the full record for the same offer.

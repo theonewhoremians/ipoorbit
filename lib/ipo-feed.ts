@@ -3,6 +3,7 @@ import type {IPO,CompanySupplement} from './ipos';
 import {parseRetailQuote} from './ipo-retail';
 import {parseGmpAmount} from './ipo-gmp';
 import {clean,priceBand} from './ipo-terms';
+import {readResearchFacts} from './ipo-research';
 function isoDate(value:string){
  const input=value.replace(/(\d)(st|nd|rd|th)\b/ig,'$1').trim();
  const iso=input.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
@@ -212,7 +213,8 @@ export function parseIPOOfferDetails(html:string,source=''):Partial<IPO>{
   if(latest)market.gmp=Number(latest[3])*(latest[1]||latest[2]?-1:1);
  }
  const supplement=source.startsWith('https://www.ipomarket.in/')?undefined:companySupplement($,source);
- return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,...retail,logoUrls:offerLogos($,source),retailSubscription,...terms,...market,supplement};
+ const researchFacts=readResearchFacts($);
+ return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,...retail,logoUrls:offerLogos($,source),retailSubscription,...terms,...market,supplement,researchFacts};
 }
 
 export function parseIPOIssueTypeFromLabel(label:string,totalSize:number|null):Partial<IPO>{

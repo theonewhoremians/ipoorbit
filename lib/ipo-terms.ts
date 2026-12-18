@@ -87,11 +87,16 @@ export function parseOfferRows(html:string,provider:string,url:string,today:stri
    terms.listing=date('listing')||reportDate(field('dates').match(/^Listing (.+)$/i)?.[1]||'',today);
    terms.allotment=date('boa dt');
    const retail=(field('rii')||field('retail')).match(/^(\d+(?:\.\d+)?)\s*[x×]?$/i);
+   const qib=field('qib').match(/^(\d+(?:\.\d+)?)\s*[x×]?$/i);
+   if(qib){
+    terms.qib=Number(qib[1]);
+    terms.subscriptionUrl=url;
+   }
    if(retail){
     terms.retailSubscription=Number(retail[1]);
     terms.subscriptionUrl=url;
    }
-   if(terms.size||terms.open||terms.high||terms.lot||terms.retailSubscription!=null||terms.offerUrl)result.push(terms);
+   if(terms.size||terms.open||terms.high||terms.lot||terms.qib!=null||terms.retailSubscription!=null||terms.offerUrl)result.push(terms);
   });
  });
  return result;
