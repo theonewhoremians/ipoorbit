@@ -1,8 +1,9 @@
 'use client';
 
-import {useId, useState} from 'react';
-import {ArrowUpRight, ChevronDown, Search, SlidersHorizontal} from 'lucide-react';
+import {createContext, useContext, useId, useState, type ReactNode} from 'react';
+import {ArrowUpRight, Check, ChevronDown, Minus, Search, SlidersHorizontal, Target, X} from 'lucide-react';
 import {issueStatus, pastBoard, type IPO} from '../../lib/ipos';
+import {defaultCutoff, fundamentalScore, type FundamentalCheck} from '../../lib/fundamental-score';
 import type {Comparison, MetricKey, ResearchProfile} from '../../lib/ipo-research';
 import researchData from '../../lib/research-snapshots.json';
 import CompanyLogo from './company-logo';
@@ -27,6 +28,94 @@ const titles: Record<MetricKey, [string, string]> = {
 };
 const format = (n: number) => n.toLocaleString('en-IN', {maximumFractionDigits: 2});
 const pct = (n: number) => format(n) + '%';
+
+const cutoffKey = 'ipo-orbit-fundamentals-cutoff';
+const CutoffContext = createContext<{cutoff: number; update: (value: number) => void}>({cutoff:defaultCutoff, update:() => {}});
+const options = Array.from({length:10}, (_, i) => 'Cutoff · ' + (i + 1) + '/10');
+export function ResearchSettings({children}: {children: ReactNode}) {
+  const [cutoff, setCutoff] = useState(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(cutoffKey));
+      if (Number.isInteger(saved) && saved >= 1 && saved <= 10) return saved;
+    } catch { /* Browser storage is optional. */ }
+    return defaultCutoff;
+  });
+  function update(value: number) {
+    setCutoff(value);
+    try { window.localStorage.setItem(cutoffKey, String(value)); } catch { /* Use the session value. */ }
+  }
+  return <CutoffContext.Provider value={{cutoff, update}}>{children}</CutoffContext.Provider>;
+}
+
+function Cutoff() {
+  const {cutoff, update} = useContext(CutoffContext);
+  return <OrbitSelect label="Application score cutoff" icon={Target} options={options}
+    value={options[cutoff - 1]} onChange={v => update(options.indexOf(v) + 1)}/>;
+}
+
+const ratingLabels = {
+  pass: ['green', 'Meets cutoff', 'Meets your criteria to apply'],
+  review: ['amber', 'Review', 'Review before applying'],
+  below: ['red', 'Below cutoff', 'Below your cutoff to apply'],
+  pending: ['muted', 'Pending', 'Score pending'],
+  unsupported: ['muted', 'Unrated', 'Outside this scoring model'],
+} as const;
+
+type Rating = ReturnType<typeof fundamentalScore>;
+function Score({rating}: {rating: Rating}) {
+  const [tone, label] = ratingLabels[rating.outcome];
+  return <span className={'rr-score rr-' + tone}>
+    {rating.score != null && <span className="rr-number">{rating.score}<span>/10</span></span>}
+    <span>{label}</span>
+  </span>;
+}
+
+function CheckLine({item}: {item: FundamentalCheck}) {
+  const {label, value, unit, rule, passed} = item;
+  const Icon = passed == null ? Minus : passed ? Check : X;
+  const actual = value == null ? '—' : unit === 'Cr' ? '₹' + format(value) + ' Cr' : format(value) + unit;
+  return <li>
+    <span className={'rr-check rr-' + (passed == null ? 'muted' : passed ? 'green' : 'red')}>
+      <Icon size={14} aria-hidden="true"/><span className="sr-only">{passed == null ? 'Missing' : passed ? 'Passed' : 'Missed'}</span>
+    </span>
+    <span>{label}<small>{rule}</small></span>
+    <strong>{actual}</strong>
+  </li>;
+}
+
+function Scorecard({ipo, inDetail}: {ipo: IPO; inDetail: boolean}) {
+  const {cutoff} = useContext(CutoffContext);
+  const rating = fundamentalScore(ipo.research, cutoff);
+  const {score, checks, outcome, message} = rating;
+  const [tone, label, title] = ratingLabels[outcome];
+  const closed = ['Awaiting listing','Closed'].includes(issueStatus(ipo));
+  return <section className="rr-card" aria-label="Fundamentals score">
+    <div className="rr-overview">
+      {score != null && <div className={'rr-gauge rr-' + tone} aria-label={score + ' out of 10'}>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="29" stroke="var(--rr-line)"/>
+          <circle cx="32" cy="32" r="29" stroke="currentColor" pathLength="10" strokeDasharray={score + ' 10'}/>
+        </svg>
+        <strong>{score}<span>/10</span></strong>
+      </div>}
+      <div className="rr-verdict" aria-live="polite">
+        <small>Fundamentals{score != null && ' · Cutoff ' + cutoff + '/10'}{closed && ' · Applications closed'}</small>
+        <strong className={'rr-' + tone}>{closed && score != null ? label : title}</strong>
+        <div>{message}</div>
+      </div>
+      {inDetail && score != null && <Cutoff/>}
+    </div>
+    {checks.length > 0 && <details className="rr-checks">
+      <summary><ChevronDown size={14}/>View 10 checks <span>1 point each · GMP excluded</span></summary>
+      <ul>{checks.map(item => <CheckLine key={item.label} item={item}/>)}</ul>
+      <p>Each tick earns one point against fixed targets. The table below compares companies with peers separately.
+        Growth uses three fiscal years. Cash conversion uses the latest full year.
+        The cutoff starts at {defaultCutoff}/10 and is saved in this browser. Changing it leaves the score unchanged.</p>
+      <p>At or above the cutoff, non-positive operating cash flow, falling profit or a P/E over 50% above peers triggers a review.
+        GMP and subscription demand carry no points. This checklist cannot predict returns.</p>
+    </details>}
+  </section>;
+}
 
 function figure(row: Comparison, industry = false) {
   const n = industry ? row.median : row.value;
@@ -94,6 +183,7 @@ function Report({ipo, onSelect}: {ipo: IPO; onSelect?: (p: IPO) => void}) {
   const report = ipo.research;
   return <div className="rr-report">
     {report ? <>
+      <Scorecard ipo={ipo} inDetail={!onSelect}/>
       <div className="rr-top">
         <strong>{report.industry}{report.year ? ' · FY' + report.year : ''}</strong>
         <div className="rr-legend">
@@ -125,6 +215,7 @@ function Report({ipo, onSelect}: {ipo: IPO; onSelect?: (p: IPO) => void}) {
 
 function Row({ipo, onSelect}: {ipo: IPO; onSelect: (p: IPO) => void}) {
   const [expanded, setExpanded] = useState(false);
+  const {cutoff} = useContext(CutoffContext);
   const id = useId();
   const metrics = ipo.research?.metrics;
   const pe = metrics?.find(m => m.key === 'pe');
@@ -145,6 +236,7 @@ function Row({ipo, onSelect}: {ipo: IPO; onSelect: (p: IPO) => void}) {
           <>{pct(Math.abs(premium.value))}<small>{premium.value > 0 ? 'Premium' : premium.value < 0 ? 'Discount' : 'At median'}</small></>}
       </span>
       <span className="rr-wide rr-status">{status === 'Pipeline' ? 'In queue' : status}</span>
+      <Score rating={fundamentalScore(ipo.research, cutoff)}/>
       <ChevronDown size={17} aria-hidden="true"/>
     </button>
     <div hidden={!expanded} id={id}>{expanded && <Report ipo={ipo} onSelect={onSelect}/>}</div>
@@ -175,10 +267,12 @@ export default function Research({ipos, onSelect, companyId}: {ipos: IPO[]; onSe
       <label><Search size={17}/><input aria-label="Search research" type="search" value={query} placeholder="Search company or sector" onChange={e => setQuery(e.target.value)}/></label>
       {hasSaved && <OrbitSelect label="Filter saved assessments" icon={SlidersHorizontal} options={['All assessments','Worth researching','Valuation caution','Wait for disclosures']} value={verdict} onChange={setVerdict}/>}
       <OrbitSelect label="Filter research by status" icon={SlidersHorizontal} options={statusOptions} value={filter} onChange={setFilter}/>
+      <Cutoff/>
     </div>
     <div className="rr-list">
       <div className="rr-grid rr-head">
         <span>Company · {matches.length}</span><span className="rr-wide">IPO P/E</span><span className="rr-wide">Revenue growth</span><span>Vs peer P/E</span><span className="rr-wide rr-status">Status</span>
+        <span className="rr-score-head">Fundamentals</span>
       </div>
       {matches.map(ipo => <Row key={ipo.id} ipo={ipo} onSelect={onSelect}/>)}
       {!matches.length && <div className="rr-empty">No IPOs match this search or filter.</div>}

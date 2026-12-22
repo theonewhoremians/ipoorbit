@@ -20,6 +20,7 @@ export type Comparison={
 };
 export type ResearchProfile={
  industry:string;offerIndustry:string;year?:number;date:string;metrics:Comparison[];
+ annualProfit?:number;profitBase?:number;
  sources:Link[];peers:Link[];offers:Link[];peGroup?:string[];provisional:boolean;
 };
 const dataset: {
@@ -222,6 +223,7 @@ export function buildResearch(p:IPO,reports:Source[],today:string):ResearchProfi
  ];
  const link=({name,url}:Link)=>({name,url});
  return {industry,offerIndustry,year:y,date:dataset.asOf,provisional,metrics,
+  annualProfit:a.pat,profitBase:history[y-2]?.pat,
   peers:peers.map(link),offers:offers.map(link),peGroup:useOfferPeers?candidate.map(r=>r.name):undefined,
   sources:[...new Map(sources.map(s=>[s.url,s])).values()]};
 }

@@ -1,2 +1,3 @@
 import Dashboard from './components/dashboard';
-export default function Home() { return <Dashboard />; }
+import {ResearchSettings} from './components/research';
+export default function Home() { return <ResearchSettings><Dashboard /></ResearchSettings>; }
