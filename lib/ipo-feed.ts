@@ -4,6 +4,8 @@ import {parseRetailQuote} from './ipo-retail';
 import {parseGmpAmount} from './ipo-gmp';
 import {clean,priceBand} from './ipo-terms';
 import {readResearchFacts} from './ipo-research';
+import {readRiskList} from './ipo-risks';
+import {summaryText} from './company-text';
 function isoDate(value:string){
  const input=value.replace(/(\d)(st|nd|rd|th)\b/ig,'$1').trim();
  const iso=input.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
@@ -75,9 +77,8 @@ function companySupplement($:ReturnType<typeof load>,source:string):CompanySuppl
  const headings=$('h2,h3');
  const aboutHeading=headings.filter((_,e)=>/^About (?:Company|.+ Limited)$/i.test(clean($(e).text()))).first();
  const section=aboutHeading.closest('section').length?aboutHeading.closest('section'):aboutHeading.parent().parent();
- const about=clean(section.find('p').first().text()).slice(0,500);
- const risks=headings.filter((_,h)=>/^Risks$/i.test(clean($(h).text()))).first().parent().find('li')
-  .map((_,li)=>clean($(li).text()).slice(0,400)).get().slice(0,5);
+ const about=summaryText(section.find('p').first().text());
+ const risks=readRiskList($);
  const documents:NonNullable<CompanySupplement['documents']>=[];
  $('a[href]').each((_,e)=>{
   const link=$(e),raw=link.attr('href')||'';
@@ -212,7 +213,9 @@ export function parseIPOOfferDetails(html:string,source=''):Partial<IPO>{
   const latest=trend.replace(/,/g,'').match(/Latest:\s*([−-]?)\s*₹\s*([−-]?)\s*(\d+(?:\.\d+)?)/i);
   if(latest)market.gmp=Number(latest[3])*(latest[1]||latest[2]?-1:1);
  }
- const supplement=source.startsWith('https://www.ipomarket.in/')?undefined:companySupplement($,source);
+ // Keep risk lists with the initial feed so the opened view needn't wait for
+ // the second request to the same company page.
+ const supplement=source.startsWith('https://www.ipomarket.in/')?{risks:readRiskList($)}:companySupplement($,source);
  const researchFacts=readResearchFacts($);
  return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,...retail,logoUrls:offerLogos($,source),retailSubscription,...terms,...market,supplement,researchFacts};
 }

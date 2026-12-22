@@ -10,6 +10,7 @@ import {
 import {snapshot,snapshotDate,issueStatus,type IPO,type IPOOfferEvidence,type IPOValueEvidence,type IPOConsensus} from '../../../lib/ipos';
 import {applyIPOOfferDisclosure} from '../../../lib/ipo-offer-disclosures';
 import {buildResearch} from '../../../lib/ipo-research';
+import {addFilingRisks} from '../../../lib/ipo-risks';
 import {fallbackSchedules,matchIssuer,mergeReports,offerPages,parseOfferRows,resolveTerms,termsReport,companyFallback,type OfferRow} from '../../../lib/ipo-terms';
 import {selectRetailQuote} from '../../../lib/ipo-retail';
 import {collectGmpReports,gmpPages,parseGmpPage,type GmpQuote} from '../../../lib/ipo-gmp';
@@ -210,6 +211,7 @@ export async function GET(){
     if(isTrust)p.retailSubscription=null;
     p.termsEvidence=reports.filter(r=>r.high||r.lot||r.open||r.close||r.listing||r.allotment||r.retailSubscription!=null||r.retailQuotaPercent!=null||r.retailQuotaSize!=null);
     p.supplement=companyFallback(eligible.map(s=>s.details.supplement));
+    addFilingRisks(p);
     if(p.supplement.about){
      const words=p.name.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=3);
      const intro=p.supplement.about.toLowerCase().replace(/[^a-z0-9]/g,'');
