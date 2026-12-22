@@ -18,7 +18,7 @@ export type TermsReport = RetailQuote & {
  qib?:number;
 };
 export type CompanySupplement = {
- about?:string;risks?:string[];
+ about?:string;risks?:string[];strengths?:string[];strengthsUrl?:string;
  financials?:{headers:string[];rows:string[][]}[];
  documents?:{title:string;url:string}[];
 };

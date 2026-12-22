@@ -1,5 +1,5 @@
 import type {CheerioAPI} from 'cheerio';
-import {riskPoints} from './company-text';
+import {factorPoints} from './company-text';
 import type {IPO} from './ipos';
 
 export function addFilingRisks(ipo: IPO) {
@@ -17,14 +17,17 @@ export function addFilingRisks(ipo: IPO) {
   ];
 }
 
-// Scope each list to its heading so a neighbouring "Strengths" list cannot
-// become part of the risk section. Some publishers wrap the list in a div.
-export function readRiskList($: CheerioAPI) {
-  const headings = 'h2,h3,h4';
-  const points: string[] = [];
+// Match section titles only, never the shared "Strengths and risks" heading
+// or editorial headlines. A list may be nested inside a collapsible panel.
+export function readCompanyFactors($: CheerioAPI, source: string) {
+  const headings = 'h2,h3,h4,h5,h6';
+  const positives: string[] = [], risks: string[] = [];
   $(headings).each((_, node) => {
     const heading = $(node);
-    if (!/^(?:key\s+)?risks?(?:\s+factors?)?\s*(?:\(\d+\))?\s*:?$/i.test(heading.text().trim())) return;
+    const title = heading.text().trim().replace(/\s*(?:\(\d+\))?\s*:?$/, '');
+    const points = /^(?:key\s+|competitive\s+|business\s+)?strengths?$/i.test(title) ? positives :
+      /^(?:key\s+)?risks?(?:\s+factors?)?$/i.test(title) ? risks : null;
+    if (!points) return;
     const section = heading.nextUntil(headings).filter((_, el) => !$(el).find(headings).length);
     const items = section.find('li').filter((_, el) => !$(el).find('li').length);
     const lines = items.length ? items : section.filter('p').add(section.find('p'));
@@ -34,5 +37,6 @@ export function readRiskList($: CheerioAPI) {
       points.push(line.text().replace(/\s+/g,' ').trim());
     });
   });
-  return riskPoints(points);
+  const strengths = factorPoints(positives);
+  return {strengths, strengthsUrl: strengths.length ? source : undefined, risks: factorPoints(risks)};
 }

@@ -1,5 +1,5 @@
 import {load} from 'cheerio';
-import {readRiskList} from '../../../lib/ipo-risks';
+import {readCompanyFactors} from '../../../lib/ipo-risks';
 import {summaryText} from '../../../lib/company-text';
 export async function GET(request:Request){
  const source=new URL(request.url).searchParams.get('source')||'';
@@ -10,9 +10,9 @@ export async function GET(request:Request){
  const financials:{headers:string[];rows:string[][]}[]=[];$('table').each((_,table)=>{const first=$(table).find('tr').first();const headers=first.find('th,td').map((_,e)=>$(e).text().trim()).get();if(headers.some(h=>/Revenue|Fiscal Year|Line Item|EPS|NAV/.test(h))&&headers.length>2){const rows=$(table).find('tr').slice(1).map((_,r)=>[$(r).find('td').map((_,c)=>$(c).text().trim()).get()]).get();financials.push({headers,rows});}});
  const about=summaryText($('h2').filter((_,h)=>$(h).text().startsWith('About ')).parent().find('p').last().text());
  const dates:Record<string,string>={};$('h2').filter((_,h)=>$(h).text()==='IPO Timeline').parent().find('p').each((_,p)=>{const label=$(p).text().trim();if(['Allotment','Listing','Refund','Share Credit','UPI Deadline'].includes(label)){const value=$(p).next('p').text().split(' · ')[0];if(value)dates[label]=value;}});
- const risks=readRiskList($);
+ const factors=readCompanyFactors($,url.href);
  const documents:{title:string;url:string}[]=[];$('a[href]').each((_,a)=>{const title=$(a).text().trim();const href=$(a).attr('href')||'';if(title.length<100&&/RHP|prospectus|annual report/i.test(title)){const target=new URL(href,url);if(target.protocol==='https:'&&!target.username&&!target.password&&/\.pdf$|\.zip$|\/filings\//i.test(target.pathname)&&!documents.some(d=>d.url===target.href))documents.push({title,url:target.href});}});
- return Response.json({facts:facts.slice(0,50),financials,about,dates,risks,documents:documents.slice(0,10),updatedAt:new Date().toISOString()});
+ return Response.json({facts:facts.slice(0,50),financials,about,dates,...factors,documents:documents.slice(0,10),updatedAt:new Date().toISOString()});
  }catch{return Response.json({facts:[],documents:[],error:'Additional company information is unavailable. Open the source for the latest disclosures.'},{status:503});}
 }
 

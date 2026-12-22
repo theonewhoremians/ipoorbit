@@ -11,6 +11,7 @@ import {snapshot,snapshotDate,issueStatus,type IPO,type IPOOfferEvidence,type IP
 import {applyIPOOfferDisclosure} from '../../../lib/ipo-offer-disclosures';
 import {buildResearch} from '../../../lib/ipo-research';
 import {addFilingRisks} from '../../../lib/ipo-risks';
+import {addStrengths} from '../../../lib/ipo-strengths';
 import {fallbackSchedules,matchIssuer,mergeReports,offerPages,parseOfferRows,resolveTerms,termsReport,companyFallback,type OfferRow} from '../../../lib/ipo-terms';
 import {selectRetailQuote} from '../../../lib/ipo-retail';
 import {collectGmpReports,gmpPages,parseGmpPage,type GmpQuote} from '../../../lib/ipo-gmp';
@@ -72,7 +73,11 @@ export async function GET(){
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(now);
  const tracked=(items:IPO[])=>items.filter(p=>issueStatus(p)!=='Closed');
  const reply=(ipos:IPO[],updatedAt:string,mode:string,message:string)=>Response.json({
-  ipos:tracked(ipos).map(applyIPOOfferDisclosure).map(p=>p.research?p:{...p,research:buildResearch(p,[],today)}),
+  ipos:tracked(ipos).map(applyIPOOfferDisclosure).map(p=>{
+   const item={...p,research:p.research??buildResearch(p,[],today)};
+   addStrengths(item);
+   return item;
+  }),
   updatedAt,mode,message
  },{headers:{'Cache-Control':'no-store'}});
 

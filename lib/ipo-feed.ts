@@ -4,7 +4,7 @@ import {parseRetailQuote} from './ipo-retail';
 import {parseGmpAmount} from './ipo-gmp';
 import {clean,priceBand} from './ipo-terms';
 import {readResearchFacts} from './ipo-research';
-import {readRiskList} from './ipo-risks';
+import {readCompanyFactors} from './ipo-risks';
 import {summaryText} from './company-text';
 function isoDate(value:string){
  const input=value.replace(/(\d)(st|nd|rd|th)\b/ig,'$1').trim();
@@ -78,7 +78,7 @@ function companySupplement($:ReturnType<typeof load>,source:string):CompanySuppl
  const aboutHeading=headings.filter((_,e)=>/^About (?:Company|.+ Limited)$/i.test(clean($(e).text()))).first();
  const section=aboutHeading.closest('section').length?aboutHeading.closest('section'):aboutHeading.parent().parent();
  const about=summaryText(section.find('p').first().text());
- const risks=readRiskList($);
+ const factors=readCompanyFactors($,source);
  const documents:NonNullable<CompanySupplement['documents']>=[];
  $('a[href]').each((_,e)=>{
   const link=$(e),raw=link.attr('href')||'';
@@ -98,7 +98,7 @@ function companySupplement($:ReturnType<typeof load>,source:string):CompanySuppl
   if(!/₹\s*(?:in\s*)?crore/i.test($(table).parent().parent().text()))return;
   financials.push({headers:['₹ crore',...headers.slice(1)],rows:data.filter(r=>r.length===headers.length)});
  });
- return {about:about.length>30?about:undefined,risks,financials,documents:documents.slice(0,6)};
+ return {about:about.length>30?about:undefined,...factors,financials,documents:documents.slice(0,6)};
 }
 
 export function parseIPOOfferDetails(html:string,source=''):Partial<IPO>{
@@ -213,9 +213,9 @@ export function parseIPOOfferDetails(html:string,source=''):Partial<IPO>{
   const latest=trend.replace(/,/g,'').match(/Latest:\s*([−-]?)\s*₹\s*([−-]?)\s*(\d+(?:\.\d+)?)/i);
   if(latest)market.gmp=Number(latest[3])*(latest[1]||latest[2]?-1:1);
  }
- // Keep risk lists with the initial feed so the opened view needn't wait for
+ // Keep both lists with the initial feed so the opened view needn't wait for
  // the second request to the same company page.
- const supplement=source.startsWith('https://www.ipomarket.in/')?{risks:readRiskList($)}:companySupplement($,source);
+ const supplement=source.startsWith('https://www.ipomarket.in/')?readCompanyFactors($,source):companySupplement($,source);
  const researchFacts=readResearchFacts($);
  return {size,sizeLabel,freshIssue,ofsIssue,freshShares,ofsShares,issueType,...retail,logoUrls:offerLogos($,source),retailSubscription,...terms,...market,supplement,researchFacts};
 }

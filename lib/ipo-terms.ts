@@ -155,8 +155,11 @@ export function termsReport({provider,url,subscriptionUrl,details}:{provider:str
 
 export function companyFallback(sources:(CompanySupplement|undefined)[]):CompanySupplement {
  const documents=sources.flatMap(s=>s?.documents||[]);
+ const strengthsSource=sources.find(s=>s?.strengths?.length);
  return {
   about:sources.find(s=>s?.about)?.about,
+  strengths:strengthsSource?.strengths,
+  strengthsUrl:strengthsSource?.strengthsUrl,
   risks:sources.find(s=>s?.risks?.length)?.risks,
   financials:sources.find(s=>s?.financials?.length)?.financials,
   documents:[...new Map(documents.map(d=>[d.url,d])).values()].slice(0,6)

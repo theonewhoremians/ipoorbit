@@ -1,5 +1,5 @@
 /** Preserve each source's disclosures. Only separate explicit list markers. */
-export function riskPoints(items: readonly string[]) {
+export function factorPoints(items: readonly string[]) {
   const points = new Map<string, string>();
   for (const item of items) {
     const lines = item.replace(/\r\n?/g, '\n').split(
@@ -7,7 +7,7 @@ export function riskPoints(items: readonly string[]) {
     );
     for (const line of lines) {
       const point = line.trim().replace(/^(?:[-–—*]|\d{1,2}[.)]|\(\d{1,2}\))\s+/, '').replace(/\s+/g, ' ').trim();
-      if (!point || /^(?:n\/?a|none|[-–—]|risk factors?:?)$/i.test(point)) continue;
+      if (!point || /^(?:n\/?a|none|[-–—]|not (?:available|disclosed)|(?:key )?(?:strengths?|risks?|risk factors?):?|show (?:more|less)\s*[↑↓]?)$/i.test(point)) continue;
       const key = point.toLowerCase().replace(/[.\s]+$/g, '');
       if (!points.has(key)) points.set(key, point);
     }
@@ -20,15 +20,17 @@ export function riskPoints(items: readonly string[]) {
 const amount = String.raw`[+−-]?\d+(?:,\d+)*(?:\.\d+)?`;
 const range = String.raw`${amount}(?:\s*%?\s*(?:[-–—]|to)\s*${amount})?`;
 const moneyUnit = String.raw`(?:crores?|cr|lakhs?|lacs?|million|billion|mn|bn|rupees?)\b`;
-const quantities = String.raw`(?:shares?|units?|customers?|clients?|suppliers?|tenants?|facilities|plants?|factories|states?|contracts?|projects?|litigations?|cases?|employees?|countries|months?|days?|years?|tonnes?|MT|MW|GW|sq\.?\s*ft\.?)\b`;
+const quantities = /(?:shares?|units?|customers?|clients?|suppliers?|tenants?|facilities|plants?|factories|states?|contracts?|projects?|litigations?|cases?|employees?|countries|cities|districts?|union territories|markets?|sectors?|branches|divisions?|stores?|outlets?|hotels?|breweries|products?|machines?|dealers?|payment methods?|companies|decades?|months?|days?|years?|minutes?|tonnes?|MT|MTPA|MW|GW|kV|sq\.?\s*ft\.?)\b/.source;
+const qualifier = /(?:(?:licensed|dark|owned|integrated|Indian|manufacturing|third-party|co-manufacturing|speciality|chemical|additional|complex|multi-step|unit)\s+){0,3}/.source;
+const calendarYear = /\b(?:19|20)\d\d\s*(?:[-–—]|to)\s*\d/.source;
 const highlight = new RegExp([
   String.raw`(?:[−-]?₹|\b(?:Rs\.?|INR|USD)|\$)\s*${range}(?:\s*${moneyUnit})?`,
-  String.raw`(?<![\p{L}\d])${range}\s*(?:%|percent(?:age points?)?\b|per cent\b|×|x\b|bps\b|${moneyUnit}|${quantities})`,
+  String.raw`(?<![\p{L}\d])(?!${calendarYear})${range}\+?\s*(?:%\+?|percent(?:age points?)?\b|per cent\b|×|x\b|bps\b|${moneyUnit}|[-–]?${qualifier}(?:${quantities}|reaction chemistries\b|operations\b))`,
   String.raw`\btop\s+${amount}\b`,
-  String.raw`\b\d+(?:\.\d+)?:\d+(?:\.\d+)?\b`,
+  /(?<!ISO\s)\b\d+(?:\.\d+)?:\d+(?:\.\d+)?\b/.source,
 ].join('|'), 'giu');
 
-export function riskFragments(text: string) {
+export function factorFragments(text: string) {
   const parts: {text: string; marked: boolean}[] = [];
   let start = 0;
   for (const match of text.matchAll(highlight)) {

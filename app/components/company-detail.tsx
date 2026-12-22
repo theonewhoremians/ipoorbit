@@ -4,14 +4,14 @@ import {useEffect, useRef, useState} from 'react';
 import {motion, useIsPresent, useReducedMotion} from 'framer-motion';
 import {
   ArrowUpRight, Bookmark, Building2, Calculator, CalendarDays, ChartPie, Check,
-  ExternalLink, FileText, Minus, Plus, TriangleAlert, X,
+  ExternalLink, FileText, Minus, Plus, TrendingUp, TriangleAlert, X,
 } from 'lucide-react';
 import {
   allocationLabel, dateLabel, gmpTone, issueStatus, money, offerAmountLabel,
   retailAmountLabel, retailPercentLabel, retailQuotaLabel, retailSubscriptionLabel, sizeLabel,
-  type IPO, type IPOOfferEvidence,
+  type CompanySupplement, type IPO, type IPOOfferEvidence,
 } from '../../lib/ipos';
-import {riskFragments, riskPoints} from '../../lib/company-text';
+import {factorFragments, factorPoints} from '../../lib/company-text';
 import CompanyLogo from './company-logo';
 import NewsFeed from './news-feed';
 import Research from './research';
@@ -24,7 +24,7 @@ const blank = 'To be announced';
 const count = (value: number) => value.toLocaleString('en-IN');
 const pct = (value: number) => value.toLocaleString('en-IN', {maximumFractionDigits:1}) + '%';
 
-type Extra={dates?:Record<string,string>;risks?:string[];about?:string;financials?:{headers:string[];rows:string[][]}[];facts:{label:string;value:string}[];documents:{title:string;url:string}[];error?:string};
+type Extra=CompanySupplement & {dates?:Record<string,string>;facts:{label:string;value:string}[];documents:{title:string;url:string}[];error?:string};
 function SourceChecks({ipo}:{ipo:IPO}){
  const amount=(value:number)=>'₹'+value.toLocaleString('en-IN',{maximumFractionDigits:3});
  const offers=(e:IPOOfferEvidence)=>[e.issueType,...(e.freshIssue!=null||e.freshShares!=null?['Fresh '+offerAmountLabel(e.freshIssue,e.freshShares)]:[]),...(e.ofsIssue!=null||e.ofsShares!=null?['OFS '+offerAmountLabel(e.ofsIssue,e.ofsShares)]:[])].filter(Boolean).join(' · ');
@@ -46,14 +46,15 @@ function SourceChecks({ipo}:{ipo:IPO}){
  if(!groups.length)return null;
  return <details className="source-checks"><summary>Compare source reports</summary><div className="source-checks-body">{groups.map(group=><div key={group.label}><strong>{group.label}</strong><div>{group.rows.map(row=><a key={row.provider} href={row.url} target="_blank" rel="noreferrer">{row.provider} · {row.value}<ExternalLink size={12}/></a>)}</div></div>)}</div></details>;
 }
-function mergeExtra(primary:Extra,ipo:IPO):Extra {
+function mergeExtra(primary:Extra,ipo:IPO) {
  const more=ipo.supplement;
  const documents=[...(primary.documents||[]),...(more?.documents||[])];
  if(ipo.issueDisclosureUrl)documents.push({title:ipo.open?'Offer filing':'Draft offer filing',url:ipo.issueDisclosureUrl});
  const financials=primary.financials?.some(t=>t.rows.length)?primary.financials:more?.financials;
- const risks=riskPoints(primary.risks?.length ? primary.risks : more?.risks ?? []);
+ const risks=factorPoints(primary.risks?.length ? primary.risks : more?.risks ?? []);
+ const source=primary.strengths?.length ? primary : more;
  return {
-  ...primary,financials,risks,
+  ...primary,financials,risks,strengths:factorPoints(source?.strengths ?? []),strengthsUrl:source?.strengthsUrl,
   facts:(primary.facts||[]).filter(f=>!/^[-—–]$|^TBA$|^NA$/i.test(f.value)&&!/^(?:issue size|fresh issue|offer for sale|OFS(?: size)?|price band|lot size|retail subscription|issue type)$/i.test(f.label)),
   about:primary.about&&primary.about.length>30?primary.about:more?.about,
   documents:[...new Map(documents.map(d=>[d.url,d])).values()],
@@ -165,22 +166,26 @@ function Estimate({ipo, lots, setLots}: {ipo: IPO; lots: number; setLots: (n: nu
   </section>;
 }
 
-function Risks({extra, loading}: {extra: Extra; loading: boolean}) {
-  const risks = extra.risks || [];
-  const document = extra.documents.find(d => /^final prospectus/i.test(d.title)) ??
-    extra.documents.find(d => /^red herring|^rhp|^offer document/i.test(d.title)) ?? extra.documents[0];
-  return <section className="cd-panel cd-risks">
+function FactorList({kind, points, url, loading, onResearch}: {
+  kind: 'strengths' | 'risks'; points: string[]; url?: string; loading: boolean; onResearch?: () => void;
+}) {
+  const positive = kind === 'strengths';
+  const title = positive ? 'Strengths' : 'Risk factors';
+  const Icon = positive ? TrendingUp : TriangleAlert;
+  const unavailable = positive ? 'No strengths have been reported by the available sources.' :
+    url ? 'See the risk factors in the offer filing.' : 'Risk disclosures are unavailable from the current sources.';
+  return <section className={'cd-panel cd-factors cd-' + kind} aria-label={title}>
     <div className="cd-section-title">
-      <h3><TriangleAlert/>Risk factors</h3>
-      {document && <a href={document.url} target="_blank" rel="noreferrer">View filing <ArrowUpRight size={15}/></a>}
+      <h3><Icon/>{title}</h3>
+      {url ? <a href={url} target="_blank" rel="noreferrer">{positive ? 'View source' : 'View filing'} <ArrowUpRight size={15}/></a> :
+        onResearch && points.length > 0 && <button type="button" onClick={onResearch}>View metrics <ArrowUpRight size={15}/></button>}
     </div>
-    {risks.length ? <ol role="list">{risks.map((risk, i) =>
-      <li key={risk}>
+    {points.length ? <ol role="list">{points.map((point, i) =>
+      <li key={point}>
         <span aria-hidden="true">{String(i + 1).padStart(2,'0')}</span>
-        <p>{riskFragments(risk).map((part,j) => part.marked ? <mark key={j}>{part.text}</mark> : part.text)}</p>
+        <p>{factorFragments(point).map((part,j) => part.marked ? <mark key={j}>{part.text}</mark> : part.text)}</p>
       </li>
-    )}</ol> : <p className="cd-muted">{loading ? 'Loading risk factors…' :
-      document ? 'See the risk factors in the offer filing.' : 'Risk disclosures are unavailable from the current sources.'}</p>}
+    )}</ol> : <p className="cd-muted">{loading ? 'Loading ' + title.toLowerCase() + '…' : unavailable}</p>}
   </section>;
 }
 
@@ -232,6 +237,9 @@ export default function Detail({ipo, onClose, saved, onSave}: DetailProps) {
   const hasSource = ipo.source.startsWith('https://www.ipomarket.in/ipo/') && !ipo.source.endsWith('/upcoming');
   const loading = hasSource && !primary;
   const extra = mergeExtra(primary ?? empty, ipo);
+  const filing = extra.documents.find(d => /^final prospectus/i.test(d.title)) ??
+    extra.documents.find(d => /^red herring|^rhp|^offer document/i.test(d.title)) ?? extra.documents[0];
+  const sidebarNews = extra.strengths.length + extra.risks.length >= 7;
   const sector = /^(?:industry|—|-)$/i.test(ipo.sector) ? ipo.research?.industry : ipo.sector;
 
   useEffect(() => {
@@ -300,7 +308,9 @@ export default function Detail({ipo, onClose, saved, onSave}: DetailProps) {
             <div className="cd-columns">
               <div className="cd-stack cd-story">
                 {extra.about && <section className="cd-panel cd-about"><h3><Building2/>About the company</h3><p>{extra.about}</p></section>}
-                <Risks extra={extra} loading={loading}/>
+                <FactorList kind="strengths" points={extra.strengths} url={extra.strengthsUrl}
+                  loading={loading} onResearch={() => showTab('AI research')}/>
+                <FactorList kind="risks" points={extra.risks} url={filing?.url} loading={loading}/>
               </div>
               <div className="cd-stack cd-terms">
                 <OfferBreakdown ipo={ipo}/>
@@ -312,9 +322,10 @@ export default function Detail({ipo, onClose, saved, onSave}: DetailProps) {
                   <ArrowUpRight size={16}/>
                 </a>}
                 <SourceChecks ipo={ipo}/>
+                {sidebarNews && <NewsFeed company={ipo.name} compact/>}
               </div>
             </div>
-            <NewsFeed company={ipo.name} compact/>
+            {!sidebarNews && <NewsFeed company={ipo.name} compact/>}
           </>}
           {tab === 'News & updates' && <NewsFeed company={ipo.name}/>}
           {tab === 'Financials & filings' && <Filings ipo={ipo} extra={extra} loading={loading}/>}

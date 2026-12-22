@@ -91,16 +91,21 @@ dialog.cd-view {
 .cd-about p,.cd-muted {margin:10px 0 0;font-size:17px;line-height:1.55;color:#d0cfd1}
 .cd-muted {font-size:15px;color:var(--secondary)}
 .cd-tag {border-radius:6px;padding:3px 9px;background:#352923}
-.cd-section-title a,.cd-docs a,.cd-filing,.cd-view .text-link {font-size:14px;color:var(--accent);font-weight:500;gap:6px}
-.cd-section-title a {flex-shrink:0}
-.cd-section-title a:hover,.cd-docs a:hover,.cd-filing:hover {color:#ffceaa}
-.cd-risks ol {list-style:none;padding:0;margin:4px 0 0}
-.cd-risks li {display:grid;grid-template-columns:29px minmax(0,1fr);align-items:start;gap:12px;padding:14px 0}
-.cd-risks li+li {border-top:1px solid var(--line)}
-.cd-risks li:last-child {padding-bottom:0}
-.cd-risks li>span {border-radius:7px;height:26px;display:grid;place-items:center;font:650 13px/1 'DM Sans',sans-serif;color:#f3b38a;background:#342822}
-.cd-risks p {color:#dcdadd;font-size:16.5px;line-height:1.55;margin:0}
-.cd-risks mark {color:#ffc093;background:#efac831a;border-radius:4px;padding:0 .17em;font-weight:700;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.cd-section-title button {display:flex;align-items:center;padding:0;border:none;background:none}
+.cd-section-title :is(a,button),.cd-docs a,.cd-filing,.cd-view .text-link {font-size:14px;color:var(--accent);font-weight:500;gap:6px}
+.cd-section-title :is(a,button) {flex-shrink:0}
+.cd-section-title :is(a,button):hover,.cd-docs a:hover,.cd-filing:hover {color:#ffceaa}
+.cd-strengths {--factor-color:var(--green);--factor-bg:#4ade801a}
+.cd-risks {--factor-color:var(--red);--factor-bg:#ff706b1a}
+.cd-factors h3 svg {color:var(--factor-color)}
+.cd-factors ol {list-style:none;padding:0;margin:4px 0 0}
+.cd-factors li {display:grid;grid-template-columns:29px minmax(0,1fr);align-items:start;gap:12px;padding:14px 0}
+.cd-factors li+li {border-top:1px solid var(--line)}
+.cd-factors li:last-child {padding-bottom:0}
+.cd-factors li>span,.cd-factors mark {color:var(--factor-color);background:var(--factor-bg)}
+.cd-factors li>span {border-radius:7px;height:26px;display:grid;place-items:center;font:650 13px/1 'DM Sans',sans-serif}
+.cd-factors li p {color:#dcdadd;font-size:16.5px;line-height:1.55;margin:0}
+.cd-factors mark {border-radius:4px;padding:0 .17em;font-weight:700;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .cd-split {display:flex;align-items:center;gap:18px;margin-top:15px}
 .cd-ring {width:92px;height:92px;flex-shrink:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:var(--secondary)}
 .cd-ring svg {position:absolute;inset:0;transform:rotate(-90deg);fill:none;stroke-width:10}
@@ -161,6 +166,10 @@ dialog.cd-view {
 .cd-view .news-feed.compact {margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
 .cd-view .news-feed.compact>*:not(.news-item) {grid-column:1/-1}
 .cd-view .news-feed.compact .news-item:only-of-type {grid-column:1/-1}
+.cd-view .cd-terms .news-feed.compact {margin-top:0;order:8}
+@media (min-width:881px) {
+  .cd-view .cd-terms .news-feed.compact {display:block}
+}
 .cd-columns:not(.cd-filings):has(.cd-terms:empty) {grid-template-columns:minmax(0,1fr)}
 .cd-terms:empty {display:none}
 .cd-view .news-item {padding:15px 0}
@@ -213,7 +222,7 @@ dialog.cd-view {
   .cd-view .news-feed.compact {display:block}
   .cd-columns:not(.cd-filings) {display:flex;flex-direction:column;align-items:stretch;gap:12px}
   .cd-story .cd-about {order:3}
-  .cd-story .cd-risks {order:4}
+  .cd-story .cd-factors {order:4}
   .cd-terms .cd-estimate {order:5}
   .cd-view .cd-figures {grid-template-columns:repeat(2,minmax(0,1fr));padding:0 14px;gap:0 14px;margin-bottom:12px}
   .cd-figures>div {padding:11px 0}
@@ -249,9 +258,9 @@ dialog.cd-view {
   .cd-figures dd span {font-size:14px}
   .cd-view dd[data-pending=true] {font-size:14px}
   .cd-panel h3 {font-size:17px}
-  .cd-risks li {grid-template-columns:25px minmax(0,1fr);gap:9px;padding:12px 0}
-  .cd-risks li>span {font-size:12px;height:24px}
-  .cd-risks p,.cd-about p,.cd-view .news-item h3 {font-size:16px}
+  .cd-factors li {grid-template-columns:25px minmax(0,1fr);gap:9px;padding:12px 0}
+  .cd-factors li>span {font-size:12px;height:24px}
+  .cd-factors li p,.cd-about p,.cd-view .news-item h3 {font-size:16px}
   .cd-view .rr-report table {font-size:13px}
   .cd-view .rr-report th,.cd-view .rr-report td {padding-inline:4px}
   .cd-view .rr-report thead,.cd-view .rr-indicator,.cd-view .rr-legend,.cd-view .rr-report small {font-size:11.5px}
