@@ -1,10 +1,5 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import "./globals.css";
-
-export const viewport: Viewport = {
-  themeColor: "#050507",
-  colorScheme: "dark",
-};
 
 export const metadata: Metadata = {
   title: "IPO Orbit — Discover what's next",
@@ -13,8 +8,8 @@ export const metadata: Metadata = {
     "codex-preview": "development",
   },
   icons: {
-    icon: "/favicon.svg?v=2",
-    shortcut: "/favicon.svg?v=2",
+    icon: "/favicon.svg",
+    shortcut: "/favicon.svg",
   },
 };
 
@@ -26,9 +21,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        <link rel="stylesheet" href="/ipoorbit-calendar.css?v=2" />
-        <link rel="stylesheet" href="/ipoorbit-market.css?v=4" />
-        <link rel="stylesheet" href="/ipoorbit-animations.css?v=6" />
+        <link rel="stylesheet" href="/ipoorbit-calendar.css" />
+        <link rel="stylesheet" href="/ipoorbit-market.css?v=3" />
+        <link rel="stylesheet" href="/ipoorbit-animations.css?v=5" />
       </head>
       <body className="antialiased">{children}</body>
     </html>
