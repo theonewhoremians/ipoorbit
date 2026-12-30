@@ -1,6 +1,6 @@
 .ipo-research {
-  --rr-muted:#aaaab0;
-  --rr-line:#303135;
+  --rr-muted:var(--muted);
+  --rr-line:var(--border);
   container-type:inline-size;
   font-variant-numeric:tabular-nums;
   color:var(--text);
@@ -36,13 +36,13 @@
   padding:15px 24px;
 }
 .rr-grid>span:first-child {text-align:left}
-.rr-head,.rr-report thead {color:var(--rr-muted);font-size:12px;font-weight:500;background:#1e1f22}
+.rr-head,.rr-report thead {color:var(--rr-muted);font-size:12px;font-weight:500;background:var(--raised)}
 .rr-head {padding-block:12px}
 .rr-item {border-top:1px solid var(--rr-line)}
 .rr-trigger {font-size:15px;font-weight:550;line-height:1.4}
 .rr-trigger:hover {background:#ffffff05}
 .rr-trigger:focus-visible {outline-offset:-3px}
-.rr-trigger[aria-expanded=true] {background:#efac830a;box-shadow:inset 3px 0 var(--accent)}
+.rr-trigger[aria-expanded=true] {background:#a685ff0b;box-shadow:inset 3px 0 var(--accent)}
 .rr-trigger>svg {color:var(--rr-muted);transition:transform .22s}
 .rr-trigger[aria-expanded=true]>svg {transform:rotate(180deg);color:var(--accent)}
 .rr-company {min-width:0;overflow-wrap:anywhere}
@@ -54,21 +54,21 @@
 .rr-company .company-mark img {width:100%;height:100%;object-fit:contain}
 .ipo-research small {display:block;color:var(--rr-muted);font-size:12px;font-weight:400;margin-top:2px}
 .rr-status {text-align:center}
-.rr-trigger .rr-status {font-size:13px;color:#cfced1}
+.rr-trigger .rr-status {font-size:13px;color:var(--subtext)}
 .rr-gap {font-weight:700}
 .rr-gap small {font-size:11px;font-weight:450}
 .rr-missing,.rr-muted {font-size:12px;font-weight:450;color:var(--rr-muted)}
-.rr-green {color:#85ddab}
-.rr-amber {color:#efc177}
-.rr-red {color:#ff9393}
+.rr-green {color:var(--gain)}
+.rr-amber {color:var(--caution)}
+.rr-red {color:var(--loss)}
 .rr-score-head,.rr-score {text-align:center}
 .rr-score {display:flex;flex-direction:column;gap:2px;align-items:center;font-size:11px;line-height:1.25;font-weight:500}
 .rr-number {display:flex;align-items:baseline;gap:2px;font:750 19px/1.15 Manrope,sans-serif}
 .rr-number span,.rr-gauge strong span {font-size:12px;color:var(--rr-muted);font-weight:500}
-.rr-card {padding:19px 24px 12px;border-top:1px solid var(--rr-line);background:linear-gradient(105deg,#1d1e21,#16171a)}
+.rr-card {padding:19px 24px 12px;border-top:1px solid var(--rr-line);background:linear-gradient(105deg,var(--raised),var(--panel))}
 .rr-detail .rr-card {border-top:0}
 .rr-overview {display:flex;align-items:center;gap:16px}
-.rr-verdict {flex:1;min-width:0;color:#c6c6cc;font-size:13px}
+.rr-verdict {flex:1;min-width:0;color:var(--subtext);font-size:13px}
 .rr-verdict strong {display:block;font:700 17px/1.35 Manrope,sans-serif;letter-spacing:-.02em;margin:3px 0}
 .rr-overview .orbit-select {font-size:13px}
 .rr-gauge {position:relative;display:grid;place-items:center;width:74px;height:74px;flex-shrink:0}
@@ -84,7 +84,7 @@
 .rr-checks li strong {font-weight:600}
 .rr-check {display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,currentColor 10%,transparent)}
 .ipo-research .rr-checks p {font-size:12px;line-height:1.55;color:var(--rr-muted);margin:6px 0}
-.rr-report {background:#131416;font-size:14px;overflow-wrap:anywhere}
+.rr-report {background:var(--inset);font-size:14px;overflow-wrap:anywhere}
 .rr-top,.rr-bottom {justify-content:space-between;flex-wrap:wrap;padding:16px 24px;border-top:1px solid var(--rr-line)}
 .rr-top strong {font-weight:600}
 .rr-legend {font-size:12px;flex-wrap:wrap;gap:6px 18px}
@@ -95,7 +95,7 @@
 .rr-report th:first-child {width:36%;text-align:left}
 .rr-report th:last-child {width:16%}
 .rr-report thead th {font-weight:500}
-.rr-report tbody td:nth-child(3) {color:#d2cfd0}
+.rr-report tbody td:nth-child(3) {color:var(--subtext)}
 .rr-report tbody td:nth-child(2) {font-weight:650}
 .rr-report tbody tr:hover {background:#ffffff04}
 .rr-indicator {display:inline-block;min-width:80px;text-align:center;border-radius:6px;padding:5px 8px;font-size:12px;background:color-mix(in srgb,currentColor 9%,transparent)}
@@ -103,7 +103,7 @@
 .rr-bottom button,.rr-links a {color:var(--accent);gap:4px}
 .rr-bottom button:hover,.rr-links a:hover {text-decoration:underline}
 .rr-notes {color:var(--rr-muted);font-size:13px;line-height:1.5}
-.rr-notes summary {cursor:pointer;width:fit-content;color:#d2cfd0}
+.rr-notes summary {cursor:pointer;width:fit-content;color:var(--subtext)}
 .rr-notes summary:hover,.rr-notes summary:focus-visible {color:var(--accent)}
 .rr-notes[open] {width:100%}
 .rr-notes>div {max-width:90ch}

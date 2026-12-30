@@ -41,7 +41,7 @@
   z-index: -1;
   inset: 0;
   border-radius: inherit;
-  background: #33261e;
+  background: var(--accent-soft);
 }
 
 .header nav .switch-indicator {
@@ -125,7 +125,7 @@
   .ipo-card:hover { translate: 0 -3px; }
   .ipo-card:hover .company-mark {
     transform: rotate(-4deg) scale(1.04);
-    box-shadow: 0 5px 18px #efac8322;
+    box-shadow: 0 5px 18px var(--accent-shadow);
   }
   .news-item:hover { padding-left: 5px; }
   .calendar-cell button:hover {
