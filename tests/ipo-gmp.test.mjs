@@ -50,3 +50,57 @@ test('counts each provider once and rejects unrelated issuers, mismatched prices
   {...quote,provider:'F',name:'EWL Limited',cap:null}]);
  assert.deepEqual(reports.map(r=>r.provider),['A','B']);
 });
+
+test('keeps closed and allotted issues, excluding listed rows and mismatched offer dates across New Year',()=>{
+ const ipo={name:'Example Works',high:125,close:'2026-12-30',listing:'2027-01-04'};
+ const company='<a>Example Works IPO</a>';
+ const headers=['IPO','GMP today','Closes','Listing','Stage'];
+ const row=[company,'₹1.5 (+1.20%)','30 Dec 2026','4 Jan 2027','Closed'];
+ const reports=[
+  ...parseGmpPage('Today GMP',table(headers,row)),
+  ...parseGmpPage('IPO Today GMP',table(['IPO','Price band','GMP','Close','Listing','Status'],[company,'₹120–125','₹1.5 (1.2%)','30-Dec','4-Jan','Allotted'])),
+  ...parseGmpPage('Bloomstreet',table(['IPO','GMP','Status','Listing'],[company,'₹99','closed','3 Jan'])),
+  ...parseGmpPage('IPO GMP Status',table(['IPO','GMP','Closes'],[company,'₹30','30 Dec 2025'])),
+  ...parseGmpPage('IPOView',table(['Company','GMP ↕','Close','Status'],[company,'₹70','2026-12-28','Open'])),
+  ...parseGmpPage('IPO Master',table(['IPO','GMP','Dates'],[company,'₹50','28 Dec – 31 Dec 2026'])),
+ ];
+ assert.deepEqual(collectGmpReports(ipo,reports).map(q=>[q.provider,q.value]),[['Today GMP',1.5],['IPO Today GMP',1.5]]);
+ for(const status of ['Listed','LT','Cancelled'])assert.deepEqual(parseGmpPage('Today GMP',table(headers,[...row.slice(0,4),status])),[]);
+ assert.deepEqual(parseGmpPage('Today GMP',table(headers,[company,'Not quoted',...row.slice(2)])),[]);
+});
+
+test('handles board labels, trust suffixes and adjacent percentages without turning a genuine zero into NA',()=>{
+ const ipo={name:'Example InvIT Trust',high:145,close:'2026-12-22',listing:'2026-12-31'};
+ const wiz=table(['IPO','GMP','Issue price','Bidding','Listing'],[
+  '<a>Example InvIT Trust</a><span>Allotted</span>',
+  '<span><span>₹0</span><span>0.0%</span></span>','₹145','18–22 Dec','31 Dec']);
+ const open=table(['IPO Name','Price Band','GMP (₹)','Est. Listing'],[
+  '<a>Example InvIT Trust InvIT<span>Main</span></a>','₹145','<span>₹0</span><span>(0.00%)</span>','₹145']);
+ const quotes=[...parseGmpPage('IPOwiz',wiz),...parseGmpPage('OpenIPO',open)];
+ assert.deepEqual(collectGmpReports(ipo,quotes).map(q=>q.value),[0,0]);
+ assert.deepEqual(parseGmpPage('IPOwiz',wiz.replace('Allotted','Listed')),[]);
+ assert.deepEqual(parseGmpPage('IPOwiz',wiz.replace('₹0','—')),[]);
+});
+
+test('reads only complete IPO4U rows under a known header and excludes actual listings and placeholder prices',()=>{
+ const header=table(['IPO Name','Unofficial GMP','Actual Listing','Price Band'],['Loading']);
+ const row='<table hidden><tbody><tr><td><a href="/ipo-grey-market/sample">Example InvIT Trust InvIT Details GMP</a></td>'+
+  '<td>₹2.75</td><td>—</td><td>₹144 - ₹145</td></tr></tbody></table>';
+ const quotes=parseGmpPage('IPO4U',header+row+row.replace('—','₹149')+row.replace('₹144 - ₹145','—'));
+ assert.equal(quotes.length,1);
+ assert.equal(quotes[0].value,2.75);
+ assert.equal(collectGmpReports({name:'Example InvIT Trust',high:145},quotes).length,1);
+ assert.deepEqual(parseGmpPage('IPO4U',row),[]);
+});
+
+test('reads signed rupee amounts separately from small percentage labels on additional sites',()=>{
+ const company='<a>Example</a>';
+ const raw='<span>−₹1.5</span><span>1.2% of price</span>';
+ const reports=[
+  ...parseGmpPage('The IPO List',table(['IPO','Status','GMP'],[company,'ClosedLists 4 Jan',raw])),
+  ...parseGmpPage('Alphave',table(['Company','Bidding dates','GMP ⓘ'],[company,'28 Dec – 30 DecBidding closedLists 04 Jan',raw])),
+  ...parseGmpPage('IPO GMP Status',table(['IPO','GMP','GMP vs issue'],['<a>Example IPO GMP</a>','−₹1.5','−1.2%'])),
+ ];
+ assert.deepEqual(collectGmpReports({name:'Example',high:125,listing:'2027-01-04'},reports).map(q=>q.value),[-1.5,-1.5,-1.5]);
+ assert.deepEqual(parseGmpPage('The IPO List',table(['IPO','GMP'],[company,'No GMP'])),[]);
+});
